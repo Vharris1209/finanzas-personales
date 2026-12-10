@@ -150,7 +150,7 @@ button,input,select,textarea{font:inherit;color:inherit}button:disabled{opacity:
  <div class="st" id="st"><i></i><span></span></div>
  <div class="quick"><button class="qb pk" data-act="add-gasto">+ Gasto</button><button class="qb" data-act="add-ingreso">+ Ingreso</button><button class="qb" data-act="add-transferencia">Transferir</button></div>
  <div class="who"><span id="uname"></span><button class="qb" data-act="logout">Salir</button></div>
- <nav class="tabs scroll" id="tabs"><a href="#resumen">Resumen</a><a href="#movimientos">Movimientos</a><a href="#creditos">Créditos</a><a href="#presupuestos">Presupuestos</a><a href="#inversiones">Inversiones</a><a href="#metas">Metas</a><a href="#estados">Estados de cuenta</a><a href="#datos">Datos</a><a href="#cuenta">Mi cuenta</a><a href="#admin" id="tab-admin" hidden>Administración</a></nav>
+ <nav class="tabs scroll" id="tabs"><a href="#resumen">Resumen</a><a href="#movimientos">Movimientos</a><a href="#creditos">Créditos</a><a href="#prestados">Préstamos a otros</a><a href="#presupuestos">Presupuestos</a><a href="#inversiones">Inversiones</a><a href="#metas">Metas</a><a href="#estados">Estados de cuenta</a><a href="#datos">Datos</a><a href="#cuenta">Mi cuenta</a><a href="#admin" id="tab-admin" hidden>Administración</a></nav>
 </div></header>
 <div class="tban" id="tbanner" hidden><span>Estás viendo y editando las finanzas de <b id="tbname"></b>. Los cambios se guardan en su cuenta.</span><button data-act="mis-fin" data-to="#admin">Volver al panel</button><button data-act="mis-fin" data-to="#resumen" style="background:#fff;color:#06222e">Ir a mis finanzas</button></div>
 <div class="demo" id="demo" hidden><span>Estás viendo datos de ejemplo.</span><button data-act="reset-clean">Borrarlos y empezar con mis datos</button></div>
@@ -177,6 +177,7 @@ td.r,th.r{text-align:right}.amt-in{color:var(--ok)}.amt-out{color:var(--pkt)}
 </style>
 <section class="view band" id="v-movimientos"></section>
 <section class="view band" id="v-creditos"></section>
+<section class="view band" id="v-prestados"></section>
 <section class="view band" id="v-presupuestos"></section>
 <section class="view band" id="v-inversiones"></section>
 <section class="view band" id="v-metas"></section>
@@ -234,9 +235,10 @@ function sample(){
  }
  C[1].start=mAdd(cm,-5)+'-10';
  T.push({id:uid(),type:'inversion',date:mAdd(cm,-4)+'-17',amount:5000,acc:'aho',inv:'i1',cat:'',note:'Inversión: CETES 364 días'});
- return {v:1,demo:true,investments:[{id:'i1',name:'CETES 364 días',type:'cetes',inst:'Cetesdirecto',start:mAdd(cm,-4)+'-17',amount:5000,rate:7.2,days:364},{id:'i2',name:'Fondo de inversión',type:'fondo',inst:'Mi banco',start:mAdd(cm,-3)+'-02',amount:3000,rate:'',days:'',value:3185,valueDate:today()}],accounts:A,credits:C,tx:T,budgets:{Comida:1600,Transporte:500,Vivienda:1500,Entretenimiento:500,Servicios:350,Suscripciones:150,Ropa:400},goals:[{id:'g1',name:'Fondo de emergencia',target:20000,saved:12000,date:mAdd(cm,6)+'-30'},{id:'g2',name:'Viaje de fin de carrera',target:8000,saved:1500,date:mAdd(cm,12)+'-01'}]};
+ T.push({id:uid(),type:'prestamo',date:mAdd(cm,-2)+'-05',amount:1500,acc:'deb',lent:'l1',cat:'',note:'Préstamo a Primo Luis'});if(mAdd(cm,-1)+'-05'<=t)T.push({id:uid(),type:'cobro',date:mAdd(cm,-1)+'-05',amount:500,acc:'deb',lent:'l1',cat:'',note:'Pago de Primo Luis'});
+ return {v:1,demo:true,lent:[{id:'l1',nombre:'Primo Luis',persona:'Primo Luis',relacion:'familiar',fecha:mAdd(cm,-2)+'-05',monto:1500,interes:'ninguno',tasa:'',periodo:'mensual',fijo:'',vence:mAdd(cm,1)+'-05',nota:'Para la reparación de su moto'}],investments:[{id:'i1',name:'CETES 364 días',type:'cetes',inst:'Cetesdirecto',start:mAdd(cm,-4)+'-17',amount:5000,rate:7.2,days:364},{id:'i2',name:'Fondo de inversión',type:'fondo',inst:'Mi banco',start:mAdd(cm,-3)+'-02',amount:3000,rate:'',days:'',value:3185,valueDate:today()}],accounts:A,credits:C,tx:T,budgets:{Comida:1600,Transporte:500,Vivienda:1500,Entretenimiento:500,Servicios:350,Suscripciones:150,Ropa:400},goals:[{id:'g1',name:'Fondo de emergencia',target:20000,saved:12000,date:mAdd(cm,6)+'-30'},{id:'g2',name:'Viaje de fin de carrera',target:8000,saved:1500,date:mAdd(cm,12)+'-01'}]};
 }
-const blank=()=>({v:1,demo:false,investments:[],accounts:[{id:uid(),name:'Efectivo',type:'efectivo',initial:0},{id:uid(),name:'Débito',type:'debito',initial:0}],credits:[],tx:[],budgets:{},goals:[]});
+const blank=()=>({v:1,demo:false,investments:[],lent:[],accounts:[{id:uid(),name:'Efectivo',type:'efectivo',initial:0},{id:uid(),name:'Débito',type:'debito',initial:0}],credits:[],tx:[],budgets:{},goals:[]});
 
 let S=null,month=today().slice(0,7),undoSnap=null,saveT=0,pend=null,misEst=null;
 const ctx={yo:null,target:null,targetName:''};
@@ -255,7 +257,7 @@ function abrirHTML(html){const w=window.open(URL.createObjectURL(new Blob([html]
 
 /* ---------- cálculos ---------- */
 const txUpTo=d=>S.tx.filter(t=>!d||t.date<=d);
-function accBal(id,d){let b=+(S.accounts.find(a=>a.id===id)?.initial||0);for(const t of txUpTo(d)){if((t.type==='ingreso'||t.type==='retiro')&&t.acc===id)b+=t.amount;if((t.type==='gasto'||t.type==='pago'||t.type==='inversion')&&t.acc===id)b-=t.amount;if(t.type==='transferencia'){if(t.acc===id)b-=t.amount;if(t.to===id)b+=t.amount}}return b}
+function accBal(id,d){let b=+(S.accounts.find(a=>a.id===id)?.initial||0);for(const t of txUpTo(d)){if((t.type==='ingreso'||t.type==='retiro'||t.type==='cobro')&&t.acc===id)b+=t.amount;if((t.type==='gasto'||t.type==='pago'||t.type==='inversion'||t.type==='prestamo')&&t.acc===id)b-=t.amount;if(t.type==='transferencia'){if(t.acc===id)b-=t.amount;if(t.to===id)b+=t.amount}}return b}
 function cardBal(c,d){let b=+c.balance||0;for(const t of txUpTo(d)){if(t.type==='gasto'&&t.acc==='cr:'+c.id)b+=t.amount;if(t.type==='pago'&&t.credit===c.id)b-=t.amount}return b}
 const pmt=(P,rate,n)=>{const r=rate/1200;return r?P*r/(1-Math.pow(1+r,-n)):P/n};
 function loanInfo(c,d){const r=c.rate/1200;let bal=+c.principal,ip=0,paid=0,cnt=0;
@@ -263,11 +265,11 @@ function loanInfo(c,d){const r=c.rate/1200;let bal=+c.principal,ip=0,paid=0,cnt=
  const p=pmt(+c.principal,+c.rate,+c.months);let left=0;if(bal>0.5)left=r?Math.ceil(-Math.log(1-r*bal/p)/Math.log(1+r)):Math.ceil(bal/p);
  return {bal,ip,paid,cnt,p,left:isFinite(left)?left:0}}
 const crBal=(c,d)=>c.kind==='tarjeta'?cardBal(c,d):loanInfo(c,d).bal;
-function totals(d){d=d||today();const cash=S.accounts.reduce((s,a)=>s+accBal(a.id,d),0),debt=S.credits.reduce((s,c)=>s+Math.max(0,crBal(c,d)),0),inv=(S.investments||[]).reduce((s,i)=>s+invVal(i,d),0);return {cash,debt,inv,nw:cash+inv-debt}}
+function totals(d){d=d||today();const cash=S.accounts.reduce((s,a)=>s+accBal(a.id,d),0),debt=S.credits.reduce((s,c)=>s+Math.max(0,crBal(c,d)),0),inv=(S.investments||[]).reduce((s,i)=>s+invVal(i,d),0),lent=(S.lent||[]).reduce((s,l)=>s+lentPend(l,d),0);return {cash,debt,inv,lent,nw:cash+inv+lent-debt}}
 function monthSum(m){let inc=0,exp=0,pay=0;const cats={};for(const t of S.tx){if(t.date.slice(0,7)!==m)continue;if(t.type==='ingreso')inc+=t.amount;if(t.type==='gasto'){exp+=t.amount;cats[t.cat]=(cats[t.cat]||0)+t.amount}if(t.type==='pago')pay+=t.amount}return {inc,exp,pay,cats}}
 const accName=id=>{if(!id)return '';if(id.startsWith('cr:')){const c=S.credits.find(c=>'cr:'+c.id===id);return c?c.name:'Tarjeta borrada'}return S.accounts.find(a=>a.id===id)?.name||'Cuenta borrada'};
 function nextDay(day){const t=today();let m=t.slice(0,7);for(let k=0;k<2;k++){const last=+mEnd(m).slice(8),d=m+'-'+pad(Math.min(day,last));if(d>=t)return d;m=mAdd(m,1)}return t}
-function upcoming(){const out=[];for(const c of S.credits){if(c.kind==='tarjeta'){const b=cardBal(c);if(b>0.5)out.push({d:nextDay(+c.payDay||1),n:c.name,a:Math.max(b*(c.minPct||5)/100,Math.min(b,200)),x:'mínimo'})}else{const L=loanInfo(c);if(L.bal>0.5)out.push({d:nextDay(+c.start.slice(8)),n:c.name,a:Math.min(L.p,L.bal*(1+c.rate/1200)),x:'mensualidad'})}}return out.sort((a,b)=>a.d<b.d?-1:1)}
+function upcoming(){const out=[];for(const c of S.credits){if(c.kind==='tarjeta'){const b=cardBal(c);if(b>0.5)out.push({d:nextDay(+c.payDay||1),n:c.name,a:Math.max(b*(c.minPct||5)/100,Math.min(b,200)),x:'mínimo'})}else{const L=loanInfo(c);if(L.bal>0.5)out.push({d:nextDay(+c.start.slice(8)),n:c.name,a:Math.min(L.p,L.bal*(1+c.rate/1200)),x:'mensualidad'})}}for(const l of S.lent||[]){const p=lentPend(l);if(l.vence&&p>=0.5)out.push({d:l.vence,n:'Te paga '+l.persona,a:p,x:l.vence<today()?'cobro vencido':'cobro'})}return out.sort((a,b)=>a.d<b.d?-1:1)}
 
 /* ---------- gráficas ---------- */
 let ro=new ResizeObserver(es=>es.forEach(e=>e.target._d&&e.target._d(e.target)));
@@ -307,11 +309,12 @@ function vResumen(){const ms=monthSum(month),t=today(),tot=totals(mEnd(month)>t?
   <div class="kpi"><small>Dinero en cuentas</small><b>${fmt(tot.cash)}</b></div>
   <div class="kpi"><small>Deuda total</small><b>${fmt(tot.debt)}</b><em class="mut">${ms.pay?'Pagaste '+fmt(ms.pay)+' este mes':''}</em></div>
   <div class="kpi"><small>Inversiones</small><b>${fmt(tot.inv)}</b></div>
+  ${tot.lent>=0.5?`<div class="kpi"><small>Te deben</small><b>${fmt(tot.lent)}</b></div>`:''}
   <div class="kpi"><small>Patrimonio neto</small><b>${fmt(tot.nw)}</b></div>
  </div>
  <div class="charts">
   <div class="panel"><div class="row"><h2>Ingresos vs. gastos</h2><div class="leg"><span style="--c:var(--in)">Ingresos</span><span style="--c:var(--pk)">Gastos</span></div></div><div class="fig"><svg id="c-flow" role="img" aria-label="Ingresos y gastos de los últimos seis meses"></svg></div></div>
-  <div class="panel"><h2>Patrimonio neto</h2><p class="mut small" style="margin:4px 0 0">Lo que tienes más tus inversiones, menos lo que debes, al cierre de cada mes</p><div class="fig" style="min-height:240px"><svg id="c-nw" role="img" aria-label="Patrimonio neto de los últimos seis meses"></svg></div></div>
+  <div class="panel"><h2>Patrimonio neto</h2><p class="mut small" style="margin:4px 0 0">Lo que tienes, más inversiones y lo que te deben, menos lo que debes, al cierre de cada mes</p><div class="fig" style="min-height:240px"><svg id="c-nw" role="img" aria-label="Patrimonio neto de los últimos seis meses"></svg></div></div>
  </div>
  <div class="cols">
   <div class="panel"><h2>¿En qué se fue el dinero?</h2>${cats.length?cats.map(([c,v])=>{const b=S.budgets[c];return `<div class="cat"><span>${esc(c)}</span><div class="bar"><i class="${b&&v>b?'over':''}" style="width:${v/cmax*100}%"></i></div><span class="num">${fmt(v)}</span></div>`}).join(''):'<p class="mut">Sin gastos este mes.</p>'}</div>
@@ -322,12 +325,12 @@ function vResumen(){const ms=monthSum(month),t=today(),tot=totals(mEnd(month)>t?
 
 let fq='',ft='',fa='';
 function vMov(){const list=S.tx.filter(t=>t.date.slice(0,7)===month&&(!ft||t.type===ft)&&(!fa||t.acc===fa||t.to===fa)&&(!fq||(t.note+' '+t.cat+' '+accName(t.acc)).toLowerCase().includes(fq.toLowerCase()))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
- const lbl={ingreso:'Ingreso',gasto:'Gasto',transferencia:'Transferencia',pago:'Pago a crédito',inversion:'Inversión',retiro:'Retiro de inversión'};
- const sum=list.reduce((s,t)=>s+(t.type==='ingreso'||t.type==='retiro'?t.amount:t.type==='transferencia'?0:-t.amount),0);
+ const lbl={ingreso:'Ingreso',gasto:'Gasto',transferencia:'Transferencia',pago:'Pago a crédito',inversion:'Inversión',retiro:'Retiro de inversión',prestamo:'Préstamo a otros',cobro:'Te pagaron un préstamo'};
+ const sum=list.reduce((s,t)=>s+(t.type==='ingreso'||t.type==='retiro'||t.type==='cobro'?t.amount:t.type==='transferencia'?0:-t.amount),0);
  const el=$('#v-movimientos'),focus=document.activeElement?.id;
  el.innerHTML=`<div class="mnav"><button data-act="m-prev" aria-label="Mes anterior">‹</button><b>${esc(mName(month))}</b><button data-act="m-next" aria-label="Mes siguiente">›</button></div><div class="row"><h2>Movimientos</h2><div class="row"><button class="btn pk" data-act="add-gasto">+ Gasto</button><button class="btn" data-act="add-ingreso">+ Ingreso</button><button class="btn" data-act="add-transferencia">Transferir</button><button class="btn dk" data-act="imp-open">Importar del banco</button></div></div>
  <div class="filters"><input id="fq" type="search" placeholder="Buscar concepto o categoría" value="${esc(fq)}" aria-label="Buscar"><select id="ft" aria-label="Tipo"><option value="">Todos los tipos</option>${Object.entries(lbl).map(([k,v])=>`<option value="${k}" ${ft===k?'selected':''}>${v}</option>`).join('')}</select><select id="fa" aria-label="Cuenta"><option value="">Todas las cuentas</option>${[...S.accounts.map(a=>[a.id,a.name]),...S.credits.filter(c=>c.kind==='tarjeta').map(c=>['cr:'+c.id,c.name])].map(([k,v])=>`<option value="${esc(k)}" ${fa===k?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
- <div class="panel">${list.length?`<table class="stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Cuenta</th><th class="r">Monto</th><th></th></tr></thead><tbody>${list.map(t=>{const out=t.type!=='ingreso'&&t.type!=='retiro';const cat=t.type==='inversion'?'Inversión en '+invName(t.inv):t.type==='retiro'?'Retiro de '+invName(t.inv):t.type==='transferencia'?'Transferencia':t.type==='pago'?'Pago a '+(S.credits.find(c=>c.id===t.credit)?.name||'crédito'):t.cat;const acc=accName(t.acc)+(t.type==='transferencia'?' → '+accName(t.to):'');return `<tr><td class="num">${esc(dFmt(t.date))}</td><td>${esc(t.note||'—')}</td><td>${esc(cat)}</td><td>${esc(acc)}</td><td class="r num ${t.type==='ingreso'||t.type==='retiro'?'amt-in':t.type==='transferencia'?'':'amt-out'}">${out&&t.type!=='transferencia'?'−':''}${fmt(t.amount)}</td><td class="r" style="white-space:nowrap">${t.type==="inversion"||t.type==="retiro"?"":`<button class="lnk" data-act="edit-tx" data-id="${esc(t.id)}">Editar</button>`}<button class="lnk del" data-act="del-tx" data-id="${esc(t.id)}">Borrar</button></td></tr>`}).join('')}</tbody></table><p class="small mut" style="margin:12px 0 0">${list.length} movimientos · Neto: <b class="num">${fmt(sum)}</b></p>`:'<p class="mut">No hay movimientos con estos filtros. Agrega uno con los botones de arriba.</p>'}</div>`;
+ <div class="panel">${list.length?`<table class="stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Cuenta</th><th class="r">Monto</th><th></th></tr></thead><tbody>${list.map(t=>{const out=t.type!=='ingreso'&&t.type!=='retiro'&&t.type!=='cobro';const lnm=()=>(S.lent.find(x=>x.id===t.lent)||{}).persona||'alguien';const cat=t.type==='prestamo'?'Préstamo a '+lnm():t.type==='cobro'?'Te pagó '+lnm():t.type==='inversion'?'Inversión en '+invName(t.inv):t.type==='retiro'?'Retiro de '+invName(t.inv):t.type==='transferencia'?'Transferencia':t.type==='pago'?'Pago a '+(S.credits.find(c=>c.id===t.credit)?.name||'crédito'):t.cat;const acc=accName(t.acc)+(t.type==='transferencia'?' → '+accName(t.to):'');return `<tr><td class="num">${esc(dFmt(t.date))}</td><td>${esc(t.note||'—')}</td><td>${esc(cat)}</td><td>${esc(acc)}</td><td class="r num ${t.type==='ingreso'||t.type==='retiro'||t.type==='cobro'?'amt-in':t.type==='transferencia'?'':'amt-out'}">${out&&t.type!=='transferencia'?'−':''}${fmt(t.amount)}</td><td class="r" style="white-space:nowrap">${["inversion","retiro","prestamo","cobro"].includes(t.type)?"":`<button class="lnk" data-act="edit-tx" data-id="${esc(t.id)}">Editar</button>`}<button class="lnk del" data-act="del-tx" data-id="${esc(t.id)}">Borrar</button></td></tr>`}).join('')}</tbody></table><p class="small mut" style="margin:12px 0 0">${list.length} movimientos · Neto: <b class="num">${fmt(sum)}</b></p>`:'<p class="mut">No hay movimientos con estos filtros. Agrega uno con los botones de arriba.</p>'}</div>`;
  if(focus==='fq'){const i=$('#fq');i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
 
 const simVals={};
@@ -410,32 +413,33 @@ function vAdminUser(){const d=adm.sel,p=d.perfil,r=resumenU(d.finanzas),yo=p.usu
  ${d.estados.length?d.estados.map(f=>`<div class="li"><div><b>${esc(f.archivo)}</b><div class="mut small">${esc(fechaLarga(f.fecha))} · ${kb(f.bytes)}</div></div><div class="row" style="flex-wrap:nowrap"><a class="lnk" target="_blank" rel="noopener" href="${estUrl(p.usuario,f.archivo)}">Abrir</a><button class="lnk del" data-act="adm-est-del" data-f="${esc(f.archivo)}">Borrar</button></div></div>`).join(''):'<p class="mut">Aún no tiene estados de cuenta.</p>'}</div></div>`}
 
 function estadoHTML(d,mes,per){return withS(d&&d.accounts?norm(d):blank(),()=>{const t=today(),fin=mEnd(mes)>t?t:mEnd(mes),ini=mEnd(mAdd(mes,-1)),ms=monthSum(mes),tot=totals(fin);
- const lbl={ingreso:'Ingreso',gasto:'Gasto',transferencia:'Transferencia',pago:'Pago a crédito',inversion:'Inversión',retiro:'Retiro de inversión'};
+ const lbl={ingreso:'Ingreso',gasto:'Gasto',transferencia:'Transferencia',pago:'Pago a crédito',inversion:'Inversión',retiro:'Retiro de inversión',prestamo:'Préstamo a otros',cobro:'Te pagaron un préstamo'};
  const iv=S.investments.filter(i=>i.start<=fin).map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(INV_T[i.type]||'')}</td><td class="r">${fmt(i.amount)}</td><td class="r">${fmt(invVal(i,fin))}</td></tr>`).join('');
  const acc=S.accounts.map(a=>{const i=accBal(a.id,ini),f=accBal(a.id,fin);return `<tr><td>${esc(a.name)}</td><td class="r">${fmt(i)}</td><td class="r">${fmt(f)}</td><td class="r">${fmt(f-i)}</td></tr>`}).join('');
  const cr=S.credits.map(c=>`<tr><td>${esc(c.name)}</td><td>${c.kind==='tarjeta'?'Tarjeta de crédito':'Préstamo'}</td><td class="r">${fmt(Math.max(0,crBal(c,ini)))}</td><td class="r">${fmt(Math.max(0,crBal(c,fin)))}</td></tr>`).join('');
- const tx=S.tx.filter(x=>x.date.slice(0,7)===mes).sort((a,b)=>a.date<b.date?-1:1).map(x=>{const det=x.type==='transferencia'?accName(x.acc)+' → '+accName(x.to):x.type==='inversion'?accName(x.acc)+' → '+invName(x.inv):x.type==='retiro'?invName(x.inv)+' → '+accName(x.acc):x.type==='pago'?accName(x.acc)+' → '+(S.credits.find(c=>c.id===x.credit)?.name||'crédito'):accName(x.acc);return `<tr><td>${esc(dFmt(x.date))}</td><td>${esc(x.note||'—')}</td><td>${esc(lbl[x.type]||x.type)}${x.cat?' · '+esc(x.cat):''}</td><td>${esc(det)}</td><td class="r">${x.type==='gasto'||x.type==='pago'||x.type==='inversion'?'−':''}${fmt(x.amount)}</td></tr>`}).join('');
+ const tx=S.tx.filter(x=>x.date.slice(0,7)===mes).sort((a,b)=>a.date<b.date?-1:1).map(x=>{const det=x.type==='transferencia'?accName(x.acc)+' → '+accName(x.to):x.type==='prestamo'?accName(x.acc)+' → '+((S.lent.find(l=>l.id===x.lent)||{}).persona||'préstamo'):x.type==='cobro'?((S.lent.find(l=>l.id===x.lent)||{}).persona||'préstamo')+' → '+accName(x.acc):x.type==='inversion'?accName(x.acc)+' → '+invName(x.inv):x.type==='retiro'?invName(x.inv)+' → '+accName(x.acc):x.type==='pago'?accName(x.acc)+' → '+(S.credits.find(c=>c.id===x.credit)?.name||'crédito'):accName(x.acc);return `<tr><td>${esc(dFmt(x.date))}</td><td>${esc(x.note||'—')}</td><td>${esc(lbl[x.type]||x.type)}${x.cat?' · '+esc(x.cat):''}</td><td>${esc(det)}</td><td class="r">${['gasto','pago','inversion','prestamo'].includes(x.type)?'−':''}${fmt(x.amount)}</td></tr>`}).join('');
  const cats=Object.entries(ms.cats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<tr><td>${esc(c)}</td><td class="r">${fmt(v)}</td><td class="r">${ms.exp?(v/ms.exp*100).toFixed(0):0}%</td></tr>`).join('');
  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estado de cuenta ${esc(mName(mes))}</title><style>body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#06222e;max-width:900px;margin:0 auto;padding:32px 20px}h1{font-size:28px;margin:0}h2{font-size:17px;margin:28px 0 8px;border-bottom:2px solid #06222e;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid #cfe3ea;text-align:left}th{font-size:12px;color:#3b6272;font-weight:600}.r{text-align:right;white-space:nowrap}.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:20px}.k div{background:#dff1f7;border-radius:10px;padding:10px 12px}.k small{display:block;color:#3b6272}.k b{font-size:18px}.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}button{font:inherit;padding:10px 16px;border-radius:8px;border:0;background:#ff2e7e;color:#fff;font-weight:600;cursor:pointer}@media print{button{display:none}body{padding:0}.k div{border:1px solid #cfe3ea}}</style></head><body>
  <div class="top"><div><h1>Estado de cuenta</h1><p style="margin:4px 0 0"><b>${esc(per.nombre)}</b> · @${esc(per.usuario)}<br>Periodo: del 1 al ${+fin.slice(8)} de ${esc(mName(mes))}</p></div><button onclick="print()">Imprimir o guardar PDF</button></div>
- <div class="k"><div><small>Ingresos</small><b>${fmt(ms.inc)}</b></div><div><small>Gastos</small><b>${fmt(ms.exp)}</b></div><div><small>Pagos a créditos</small><b>${fmt(ms.pay)}</b></div><div><small>Dinero en cuentas al cierre</small><b>${fmt(tot.cash)}</b></div><div><small>Inversiones al cierre</small><b>${fmt(tot.inv)}</b></div><div><small>Deuda al cierre</small><b>${fmt(tot.debt)}</b></div><div><small>Patrimonio neto</small><b>${fmt(tot.nw)}</b></div></div>
+ <div class="k"><div><small>Ingresos</small><b>${fmt(ms.inc)}</b></div><div><small>Gastos</small><b>${fmt(ms.exp)}</b></div><div><small>Pagos a créditos</small><b>${fmt(ms.pay)}</b></div><div><small>Dinero en cuentas al cierre</small><b>${fmt(tot.cash)}</b></div><div><small>Inversiones al cierre</small><b>${fmt(tot.inv)}</b></div><div><small>Te deben al cierre</small><b>${fmt(tot.lent)}</b></div><div><small>Deuda al cierre</small><b>${fmt(tot.debt)}</b></div><div><small>Patrimonio neto</small><b>${fmt(tot.nw)}</b></div></div>
  <h2>Cuentas</h2>${acc?`<table><tr><th>Cuenta</th><th class="r">Saldo inicial</th><th class="r">Saldo final</th><th class="r">Cambio</th></tr>${acc}</table>`:'<p>Sin cuentas.</p>'}
+ <h2>Préstamos a otros</h2>${S.lent.filter(l=>l.fecha<=fin).length?`<table><tr><th>Persona</th><th>Interés</th><th class="r">Prestado</th><th class="r">Te ha pagado</th><th class="r">Pendiente</th></tr>${S.lent.filter(l=>l.fecha<=fin).map(l=>`<tr><td>${esc(l.persona)}</td><td>${esc(lentIntTxt(l))}</td><td class="r">${fmt(l.monto)}</td><td class="r">${fmt(lentCobrado(l,fin))}</td><td class="r">${fmt(lentPend(l,fin))}</td></tr>`).join('')}</table>`:'<p>Sin préstamos a otros.</p>'}
  <h2>Inversiones</h2>${iv?`<table><tr><th>Inversión</th><th>Tipo</th><th class="r">Invertido</th><th class="r">Valor al cierre</th></tr>${iv}</table>`:'<p>Sin inversiones.</p>'}
  <h2>Créditos</h2>${cr?`<table><tr><th>Crédito</th><th>Tipo</th><th class="r">Saldo al inicio</th><th class="r">Saldo al cierre</th></tr>${cr}</table>`:'<p>Sin créditos.</p>'}
  <h2>Gastos por categoría</h2>${cats?`<table><tr><th>Categoría</th><th class="r">Monto</th><th class="r">% del gasto</th></tr>${cats}</table>`:'<p>Sin gastos en el periodo.</p>'}
  <h2>Movimientos</h2>${tx?`<table><tr><th>Fecha</th><th>Concepto</th><th>Tipo</th><th>Cuenta</th><th class="r">Monto</th></tr>${tx}</table>`:'<p>Sin movimientos en el periodo.</p>'}
  <p style="margin-top:28px;font-size:12px;color:#3b6272">Generado el ${esc(new Date().toLocaleDateString('es-MX',{dateStyle:'long'}))} con los registros capturados en Finanzas personales.</p></body></html>`})}
 
-const VIEWS=['resumen','movimientos','creditos','presupuestos','inversiones','metas','estados','datos','cuenta','admin'];
+const VIEWS=['resumen','movimientos','creditos','prestados','presupuestos','inversiones','metas','estados','datos','cuenta','admin'];
 function route(){let h=(location.hash||'#resumen').slice(1);if(!VIEWS.includes(h)||(h==='admin'&&ctx.yo?.rol!=='admin'))h='resumen';
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+h));document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));return h}
 function render(){if(!S||!ctx.yo)return;ro.disconnect();const v=route();$('#demo').hidden=!S.demo;
  $('#tbanner').hidden=!ctx.target;if(ctx.target)$('#tbname').textContent=ctx.targetName+' (@'+ctx.target+')';
- ({resumen:vResumen,movimientos:vMov,creditos:vCred,presupuestos:vPres,inversiones:vInv,metas:vMetas,estados:vEstados,datos:vDatos,cuenta:vCuenta,admin:vAdmin})[v]()}
+ ({resumen:vResumen,movimientos:vMov,creditos:vCred,prestados:vPrest,presupuestos:vPres,inversiones:vInv,metas:vMetas,estados:vEstados,datos:vDatos,cuenta:vCuenta,admin:vAdmin})[v]()}
 function setSt(t,ok){$('#st').className='st'+(ok?' ok':'');$('#st span').textContent=t}
 /* ---------- inversiones ---------- */
 const INV_T={cetes:'CETES / bonos del gobierno',pagare:'Pagaré o plazo fijo',fondo:'Fondo de inversión',acciones:'Acciones o ETF',cripto:'Criptomonedas',afore:'Afore / ahorro para el retiro',otro:'Otra inversión'};
-const norm=d=>{if(d){d.investments=d.investments||[];d.goals=d.goals||[];d.credits=d.credits||[];d.budgets=d.budgets||{}}return d};
+const norm=d=>{if(d){d.lent=d.lent||[];d.investments=d.investments||[];d.goals=d.goals||[];d.credits=d.credits||[];d.budgets=d.budgets||{}}return d};
 const addDays=(d,n)=>{const [y,m,dd]=d.split('-').map(Number),x=new Date(y,m-1,dd+(+n||0));return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())};
 const daysBetween=(a,b)=>Math.round((Date.UTC(...b.split('-').map((v,i)=>i===1?v-1:+v))-Date.UTC(...a.split('-').map((v,i)=>i===1?v-1:+v)))/864e5);
 const manualOk=(i,d)=>i.value!==''&&i.value!=null&&!isNaN(+i.value)&&i.valueDate&&d>=i.valueDate;
@@ -509,6 +513,66 @@ function linkBox(){const s=adm.sis||{};if(s.nube)return '';if(s.link)return `<di
  if(s.compartiendo)return `<div class="panel linkbox"><h2>Preparando el link para compartir…</h2><p class="small" style="opacity:.85">${s.estadoTunel==='descargando'?'Descargando la herramienta (solo la primera vez).':s.estadoTunel==='error'?'No se pudo crear el link. Revisa tu conexión a internet y vuelve a abrir INICIAR Y COMPARTIR.bat.':'Conectando…'} Pulsa "Actualizar" en unos segundos.</p></div>`;
  return `<div class="panel" style="margin-bottom:16px"><h2>¿Quieres compartir el sitio?</h2><p class="small mut" style="margin:6px 0 0">Ahora solo entran personas conectadas a tu mismo WiFi. Cierra esta ventana negra y abre <b>INICIAR Y COMPARTIR.bat</b> para obtener un link que funcione en todo el municipio.</p></div>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act=copy-link]');if(b&&adm.sis&&adm.sis.link)copy(adm.sis.link,'Link copiado')});
+
+/* ---------- préstamos a otros (dinero que te deben) ---------- */
+const REL={familiar:'Familiar',amigo:'Amigo o amiga',pareja:'Pareja',companero:'Compañero de trabajo o escuela',otro:'Otra persona'};
+const INT_T={ninguno:'Sin interés',porcentaje:'Con interés (porcentaje)',fijo:'Con interés (cantidad fija)'};
+const lentName=l=>l.nombre||l.persona;
+function lentDias(l,d){if(d<l.fecha)return 0;const fin=l.vence?l.vence:(l.closed&&l.closed<d?l.closed:d);return Math.max(0,daysBetween(l.fecha,fin))}
+function lentInteres(l,d){d=d||today();if(d<l.fecha)return 0;if(l.interes==='fijo')return +l.fijo||0;if(l.interes==='porcentaje'){const n=lentDias(l,d);return (+l.monto||0)*(+l.tasa||0)/100*(l.periodo==='anual'?n/365:n/30.4375)}return 0}
+const lentCobrado=(l,d)=>(S.tx||[]).filter(t=>t.type==='cobro'&&t.lent===l.id&&t.date<=(d||today())).reduce((s,t)=>s+t.amount,0);
+const lentTotal=(l,d)=>(+l.monto||0)+lentInteres(l,d);
+function lentPend(l,d){d=d||today();if(d<l.fecha)return 0;if(l.closed&&d>=l.closed)return 0;return Math.max(0,lentTotal(l,d)-lentCobrado(l,d))}
+function lentEstado(l){const t=today(),p=lentPend(l,t);if(l.closed&&t>=l.closed)return l.motivo==='incobrable'?['No se cobró','amt-out']:['Perdonado',''];if(p<0.5)return ['Pagado','amt-in'];if(l.vence&&l.vence<t)return ['Vencido','amt-out'];return ['Pendiente','']}
+function lentIntTxt(l){if(l.interes==='fijo')return 'Interés fijo de '+fmt(l.fijo);if(l.interes==='porcentaje')return (+l.tasa||0)+'% '+(l.periodo==='anual'?'anual':'mensual');return 'Sin interés'}
+let lentFiltro='';
+function vPrest(){const t=today(),L=S.lent.map(l=>({l,p:lentPend(l,t),c:lentCobrado(l,t),i:lentInteres(l,t),e:lentEstado(l)}));
+ const act=L.filter(x=>x.p>=0.5),te=act.reduce((s,x)=>s+x.p,0),prest=L.reduce((s,x)=>s+(+x.l.monto||0),0),cob=L.reduce((s,x)=>s+x.c,0),ints=L.filter(x=>x.l.interes!=='ninguno').reduce((s,x)=>s+x.i,0),venc=act.filter(x=>x.l.vence&&x.l.vence<t);
+ const per={};act.forEach(x=>per[x.l.persona]=(per[x.l.persona]||0)+x.p);const pers=Object.entries(per).sort((a,b)=>b[1]-a[1]),pmax=Math.max(1,...pers.map(p=>p[1]));
+ const vis=L.filter(x=>!lentFiltro||(lentFiltro==='pend'?x.p>=0.5:x.p<0.5)).sort((a,b)=>(b.p>=.5)-(a.p>=.5)||(a.l.vence||'9999')<(b.l.vence||'9999')?-1:1);
+ $('#v-prestados').innerHTML=`<div class="row"><h1 class="h1s">${S.lent.length?(te>=0.5?`Te deben ${fmt(te)}`:'Nadie te debe dinero'):'Lleva el control del dinero que prestas'}</h1><button class="btn dk" data-act="add-lent">+ Nuevo préstamo</button></div>
+ ${S.lent.length?`<div class="kpis"><div class="kpi"><small>Te deben ahora</small><b class="${te>=.5?'amt-in':''}">${fmt(te)}</b><em class="mut">${act.length} préstamo${act.length===1?'':'s'} pendiente${act.length===1?'':'s'}</em></div><div class="kpi"><small>Total que has prestado</small><b>${fmt(prest)}</b></div><div class="kpi"><small>Ya te pagaron</small><b>${fmt(cob)}</b></div><div class="kpi"><small>Intereses acordados</small><b>${fmt(ints)}</b></div><div class="kpi"><small>Vencidos</small><b class="${venc.length?'amt-out':''}">${venc.length}</b><em class="mut">${venc.length?fmt(venc.reduce((s,x)=>s+x.p,0)):''}</em></div></div>`
+ :'<p class="mut" style="max-width:62ch">Registra a quién le prestas dinero —familia, amistades u otras personas—, si es con interés o sin interés, cuándo te lo van a pagar y cada pago que te hagan. Lo que te deben cuenta en tu patrimonio.</p>'}
+ ${pers.length?`<div class="cols"><div class="panel"><h2>¿Quién te debe?</h2>${pers.map(([n,v])=>`<div class="cat"><span>${esc(n)}</span><div class="bar"><i class="in" style="width:${v/pmax*100}%"></i></div><span class="num">${fmt(v)}</span></div>`).join('')}</div>
+ ${venc.length?`<div class="panel" style="border:2px solid var(--pk)"><h2>Préstamos vencidos</h2>${venc.map(x=>`<div class="li"><span><b>${esc(x.l.persona)}</b> · venció el ${esc(dFmt(x.l.vence))}</span><span class="num amt-out">${fmt(x.p)}</span></div>`).join('')}</div>`:''}</div>`:''}
+ ${S.lent.length?`<div class="filters"><select id="lent-f" aria-label="Mostrar"><option value="">Todos</option><option value="pend" ${lentFiltro==='pend'?'selected':''}>Pendientes</option><option value="pag" ${lentFiltro==='pag'?'selected':''}>Pagados o cerrados</option></select></div>`:''}
+ <div class="cols" style="margin-top:0">${vis.map(({l,p,c,i,e})=>{const tot=lentTotal(l,t),pr=tot?Math.min(100,c/tot*100):0,left=l.vence?daysBetween(t,l.vence):null,cobros=S.tx.filter(x=>x.type==='cobro'&&x.lent===l.id).sort((a,b)=>a.date<b.date?1:-1),cerr=l.closed&&t>=l.closed;
+  return `<div class="panel"><div class="row"><div><span class="chip">${esc(REL[l.relacion]||'Otra persona')}</span> <span class="chip ${e[1]}">${e[0]}</span><h2 style="margin-top:6px">${esc(l.persona)}</h2>${l.nombre&&l.nombre!==l.persona?`<div class="mut small">${esc(l.nombre)}</div>`:''}</div><div><button class="lnk" data-act="edit-lent" data-id="${esc(l.id)}">Editar</button><button class="lnk del" data-act="del-lent" data-id="${esc(l.id)}">Borrar</button></div></div>
+  <p style="font:700 30px 'Space Grotesk',sans-serif;margin:10px 0 2px" class="num ${p>=.5?'':'mut'}">${fmt(p)}</p><p class="mut small" style="margin:0 0 8px">${p>=.5?'te falta cobrar':cerr?'préstamo cerrado':'¡ya te pagó todo!'}</p><div class="bar"><i class="in" style="width:${pr}%"></i></div>
+  <div class="li" style="margin-top:8px"><span>Le prestaste</span><span class="num">${fmt(l.monto)} <span class="mut small">· ${esc(dFmt(l.fecha))} ${esc(l.fecha.slice(0,4))}</span></span></div>
+  <div class="li"><span>Interés</span><span>${esc(lentIntTxt(l))}${l.interes!=='ninguno'?` · <span class="num">${fmt(i)}</span>`:''}</span></div>
+  <div class="li"><span>Total a cobrar</span><span class="num"><b>${fmt(tot)}</b></span></div>
+  <div class="li"><span>Te ha pagado</span><span class="num">${fmt(c)} <span class="mut small">(${pr.toFixed(0)}%)</span></span></div>
+  ${l.vence?`<div class="li"><span>Fecha de pago acordada</span><span>${esc(dFmt(l.vence))} ${esc(l.vence.slice(0,4))}${p>=.5&&!cerr?` · ${left>=0?'faltan '+left+' días':`<b class="amt-out">vencido hace ${-left} días</b>`}`:''}</span></div>`:''}
+  ${l.nota?`<p class="small mut" style="margin:8px 0 0">${esc(l.nota)}</p>`:''}
+  ${cobros.length?`<details style="margin-top:8px"><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center">Pagos recibidos (${cobros.length})</summary>${cobros.map(x=>`<div class="li small"><span>${esc(dFmt(x.date))} ${esc(x.date.slice(0,4))} · ${esc(accName(x.acc))}</span><span class="row" style="flex-wrap:nowrap"><span class="num amt-in">${fmt(x.amount)}</span><button class="lnk del" data-act="del-cobro" data-id="${esc(x.id)}">Quitar</button></span></div>`).join('')}</details>`:''}
+  <div class="row" style="margin-top:12px">${cerr?`<button class="btn" style="flex:1" data-act="reopen-lent" data-id="${esc(l.id)}">Reabrir préstamo</button>`:p>=.5?`<button class="btn" style="flex:1" data-act="close-lent" data-id="${esc(l.id)}">Perdonar o cerrar</button><button class="btn pk" style="flex:1" data-act="cobro-lent" data-id="${esc(l.id)}">Registrar pago</button>`:''}</div></div>`}).join('')}</div>`}
+function lentForm(l){const nuevo=!l;const F=[{k:'persona',l:'¿A quién le prestaste?',r:1},{k:'relacion',l:'¿Quién es?',t:'select',o:Object.entries(REL)},{k:'fecha',l:'Fecha del préstamo',t:'date',r:1},{k:'monto',l:'Monto prestado ($)',t:'number',r:1},
+ {k:'interes',l:'¿Con interés?',t:'select',o:Object.entries(INT_T)},{k:'tasa',l:'Tasa de interés (%)',t:'number'},{k:'periodo',l:'La tasa es',t:'select',o:[['mensual','Mensual (por cada mes)'],['anual','Anual (por año)']]},{k:'fijo',l:'Interés fijo ($): cuánto te va a dar de más',t:'number'},
+ {k:'vence',l:'¿Cuándo te va a pagar? (opcional)',t:'date'},{k:'nota',l:'Nota (opcional)'}];
+ if(nuevo)F.splice(4,0,{k:'acc',l:'¿De qué cuenta salió el dinero?',t:'select',o:[['','No descontar de ninguna cuenta'],...accOpts()]});
+ openForm(nuevo?'Nuevo préstamo':'Editar préstamo',F,l||{relacion:'amigo',fecha:today(),interes:'ninguno',periodo:'mensual'},o=>{
+  if(o.interes==='porcentaje'&&!(+o.tasa>0)){$('#ferr').textContent='Escribe la tasa de interés.';return false}
+  if(o.interes==='fijo'&&!(+o.fijo>0)){$('#ferr').textContent='Escribe cuánto es el interés fijo.';return false}
+  if(o.vence&&o.vence<o.fecha){$('#ferr').textContent='La fecha de pago no puede ser antes del préstamo.';return false}
+  if(o.interes!=='porcentaje'){o.tasa='';}if(o.interes!=='fijo')o.fijo='';
+  const u=snap();
+  if(nuevo){const id=uid(),acc=o.acc;delete o.acc;let nom=o.persona,k=2;while(S.lent.some(x=>lentName(x).toLowerCase()===nom.toLowerCase()))nom=o.persona+' ('+(k++)+')';
+   S.lent.push({id,nombre:nom,...o});if(acc)S.tx.push({id:uid(),type:'prestamo',date:o.fecha,amount:o.monto,acc,lent:id,cat:'',note:'Préstamo a '+o.persona})}
+  else{if(l.persona!==o.persona&&lentName(l)===l.persona){let nom=o.persona,k=2;while(S.lent.some(x=>x!==l&&lentName(x).toLowerCase()===nom.toLowerCase()))nom=o.persona+' ('+(k++)+')';l.nombre=nom}Object.assign(l,o)}
+  commit(nuevo?'Préstamo registrado':'Préstamo actualizado',u)});
+ const sync=()=>{const v=$('#f_interes')?.value;const sh=(id,on)=>{const e=$('#'+id);if(e)e.closest('.f').hidden=!on};sh('f_tasa',v==='porcentaje');sh('f_periodo',v==='porcentaje');sh('f_fijo',v==='fijo')};
+ $('#f_interes').addEventListener('change',sync);sync()}
+function cobroForm(l){if(!S.accounts.length){toast('Primero agrega una cuenta');return}
+ openForm('Pago de '+l.persona,[{k:'amount',l:'¿Cuánto te pagó? ($)',t:'number',r:1},{k:'acc',l:'¿A qué cuenta entró?',t:'select',o:accOpts()},{k:'date',l:'Fecha',t:'date',r:1},{k:'note',l:'Nota (opcional)'}],{amount:Math.round(lentPend(l)*100)/100,date:today()},o=>{const u=snap();
+  S.tx.push({id:uid(),type:'cobro',date:o.date,amount:o.amount,acc:o.acc,lent:l.id,cat:'',note:o.note||('Pago de '+l.persona)});commit(lentPend(l)<0.5?'¡'+l.persona+' terminó de pagarte!':'Pago registrado',u)})}
+function closeForm2(l){openForm('Cerrar el préstamo de '+l.persona,[{k:'motivo',l:'¿Qué pasó?',t:'select',o:[['perdonado','Se lo perdoné'],['incobrable','Ya no me lo va a pagar']]},{k:'fecha',l:'Fecha',t:'date',r:1}],{motivo:'perdonado',fecha:today()},o=>{const u=snap();l.closed=o.fecha;l.motivo=o.motivo;commit('Préstamo cerrado',u)})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||!S)return;const id=b.dataset.id,l=S.lent&&S.lent.find(x=>x.id===id);
+ switch(b.dataset.act){case 'add-lent':lentForm();break;case 'edit-lent':l&&lentForm(l);break;case 'cobro-lent':l&&cobroForm(l);break;case 'close-lent':l&&closeForm2(l);break;
+ case 'reopen-lent':if(l){const u=snap();delete l.closed;delete l.motivo;commit('Préstamo reabierto',u)}break;
+ case 'del-lent':{const u=snap();S.lent=S.lent.filter(x=>x.id!==id);S.tx=S.tx.filter(t=>t.lent!==id);commit('Préstamo borrado',u);break}
+ case 'del-cobro':{const u=snap();S.tx=S.tx.filter(t=>t.id!==id);commit('Pago quitado',u);break}}});
+document.addEventListener('change',e=>{if(e.target.id==='lent-f'){lentFiltro=e.target.value;vPrest()}});
 
 /* ---------- importar movimientos del banco ---------- */
 const REGLAS=[

@@ -9,7 +9,9 @@ const ExcelJS = require('exceljs');
 const crypto = require('crypto');
 const uid = () => Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
 
-const TIPOS_MOV = ['ingreso', 'gasto', 'transferencia', 'pago', 'inversion', 'retiro'];
+const TIPOS_MOV = ['ingreso', 'gasto', 'transferencia', 'pago', 'inversion', 'retiro', 'prestamo', 'cobro'];
+const RELS = ['familiar', 'amigo', 'pareja', 'companero', 'otro'];
+const INTS = ['ninguno', 'porcentaje', 'fijo'];
 const TIPOS_CTA = ['efectivo', 'debito', 'ahorro', 'inversion'];
 const TIPOS_CRED = ['tarjeta', 'prestamo'];
 const TIPOS_INV = ['cetes', 'pagare', 'fondo', 'acciones', 'cripto', 'afore', 'otro'];
@@ -54,14 +56,15 @@ async function generar(personas) {
     { h: 'Cuenta activa', k: 'activa', w: 10, nota: 'Sí o No. Si pones No, la persona ya no puede entrar.' }, { h: 'Registro', k: 'creado', w: 12, f: FECHA }, { h: 'Último acceso', k: 'ultimo', w: 12, f: FECHA },
     { h: 'Dinero en cuentas', k: 'cash', w: 15, f: MONEDA, calc: 1 }, { h: 'Inversiones', k: 'inv', w: 15, f: MONEDA, calc: 1 }, { h: 'Deuda', k: 'deuda', w: 15, f: MONEDA, calc: 1 },
     { h: 'Patrimonio neto', k: 'nw', w: 16, f: MONEDA, calc: 1 }, { h: 'Ingresos del mes', k: 'im', w: 15, f: MONEDA, calc: 1 }, { h: 'Gastos del mes', k: 'gm', w: 15, f: MONEDA, calc: 1 },
-    { h: 'Ahorro del mes', k: 'am', w: 15, f: MONEDA, calc: 1 }
+    { h: 'Ahorro del mes', k: 'am', w: 15, f: MONEDA, calc: 1 }, { h: 'Te deben', k: 'td', w: 14, f: MONEDA, calc: 1 }
   ], { tab: TINTA });
   for (const p of personas) {
     fila(U, { u: p.perfil.usuario, nombre: p.perfil.nombre, correo: p.perfil.correo || '', activa: p.perfil.activo === false ? 'No' : 'Sí', creado: p.perfil.creado ? new Date(p.perfil.creado) : null, ultimo: p.perfil.ultimoAcceso ? new Date(p.perfil.ultimoAcceso) : null }, {
       cash: n => `SUMIFS(Cuentas!$G:$G,Cuentas!$A:$A,$A${n})`,
       inv: n => `SUMIFS(Inversiones!$M:$M,Inversiones!$A:$A,$A${n})`,
       deuda: n => `SUMIFS(Creditos!$O:$O,Creditos!$A:$A,$A${n})`,
-      nw: n => `G${n}+H${n}-I${n}`,
+      nw: n => `G${n}+H${n}-I${n}+N${n}`,
+      td: n => `SUMIFS(Prestamos!$Q:$Q,Prestamos!$A:$A,$A${n})`,
       im: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$C:$C,"ingreso",Movimientos!$B:$B,">="&${MES1})`,
       gm: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$C:$C,"gasto",Movimientos!$B:$B,">="&${MES1})`,
       am: n => `K${n}-L${n}`
@@ -70,7 +73,7 @@ async function generar(personas) {
   const tot = U.rowCount + 1, last = U.rowCount;
   if (personas.length) {
     const r = U.getRow(tot + 1); r.getCell(1).value = 'TOTAL'; r.font = { bold: true };
-    for (const c of ['G', 'H', 'I', 'J', 'K', 'L', 'M']) r.getCell(c).value = { formula: `SUM(${c}2:${c}${last})` };
+    for (const c of ['G', 'H', 'I', 'J', 'K', 'L', 'M', 'N']) r.getCell(c).value = { formula: `SUM(${c}2:${c}${last})` };
     r.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HIELO } }; });
   }
   lista(U, 'D', 2, last, ['Sí', 'No']);
@@ -81,10 +84,11 @@ async function generar(personas) {
     { h: 'Entradas', k: 'ent', w: 14, f: MONEDA, calc: 1 }, { h: 'Salidas', k: 'sal', w: 14, f: MONEDA, calc: 1 }, { h: 'Saldo actual', k: 'saldo', w: 15, f: MONEDA, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
   ]);
   const M = hoja(wb, 'Movimientos', [
-    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Fecha', k: 'f', w: 12, f: FECHA }, { h: 'Tipo', k: 't', w: 13, nota: 'ingreso, gasto, transferencia, pago (a un crédito), inversion, retiro (de una inversión)' },
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Fecha', k: 'f', w: 12, f: FECHA }, { h: 'Tipo', k: 't', w: 13, nota: 'ingreso, gasto, transferencia, pago (a un crédito), inversion, retiro (de una inversión), prestamo (le prestas a alguien), cobro (te paga un préstamo)' },
     { h: 'Categoría', k: 'cat', w: 16 }, { h: 'Concepto', k: 'nota', w: 26 }, { h: 'Monto', k: 'm', w: 13, f: MONEDA },
     { h: 'Cuenta o tarjeta', k: 'acc', w: 20, nota: 'Nombre de la cuenta (o de la tarjeta de crédito, solo en gastos) tal como aparece en la hoja Cuentas / Creditos.' },
-    { h: 'Cuenta destino', k: 'to', w: 18, nota: 'Solo en transferencias.' }, { h: 'Crédito', k: 'cr', w: 18, nota: 'Solo en pagos: nombre del crédito.' }, { h: 'Inversión', k: 'inv', w: 18, nota: 'Solo en inversion / retiro.' }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+    { h: 'Cuenta destino', k: 'to', w: 18, nota: 'Solo en transferencias.' }, { h: 'Crédito', k: 'cr', w: 18, nota: 'Solo en pagos: nombre del crédito.' }, { h: 'Inversión', k: 'inv', w: 18, nota: 'Solo en inversion / retiro.' }, { h: 'ID (no tocar)', k: 'id', w: 12 },
+    { h: 'Préstamo', k: 'pres', w: 18, nota: 'Solo en prestamo / cobro: nombre del préstamo tal como aparece en la hoja Prestamos.' }
   ]);
   const R = hoja(wb, 'Creditos', [
     { h: 'Usuario', k: 'u', w: 14 }, { h: 'Crédito', k: 'n', w: 22 }, { h: 'Tipo', k: 't', w: 11 }, { h: 'Límite (tarjeta)', k: 'lim', w: 14, f: MONEDA },
@@ -102,6 +106,15 @@ async function generar(personas) {
     { h: 'Ganancia', k: 'g', w: 13, f: MONEDA, calc: 1 }, { h: 'Rendimiento', k: 'rend', w: 11, f: PCT, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 },
     { h: 'Tasa promocional %', k: 'pr', w: 11, f: '0.00', nota: 'Opcional: tasa de temporada. Después de la fecha de abajo se usa la Tasa anual.' }, { h: 'Promoción hasta', k: 'ph', w: 12, f: FECHA }, { h: 'Plazo (meses)', k: 'pmes', w: 9, nota: 'Opcional: si el plazo es en meses, ponlo aquí (el plazo en días se calcula solo).' }
   ], { tab: 'FF0B7A5A' });
+  const PR = hoja(wb, 'Prestamos', [
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Préstamo', k: 'n', w: 20, nota: 'Nombre único del préstamo. Si lo cambias, cámbialo igual en Movimientos.' }, { h: 'Persona', k: 'per', w: 20 },
+    { h: 'Relación', k: 'rel', w: 12, nota: 'familiar, amigo, pareja, companero, otro' }, { h: 'Fecha', k: 'f', w: 12, f: FECHA }, { h: 'Monto prestado', k: 'm', w: 14, f: MONEDA },
+    { h: 'Tipo de interés', k: 'ti', w: 12, nota: 'ninguno, porcentaje o fijo' }, { h: 'Tasa %', k: 'tasa', w: 8, f: '0.00' }, { h: 'Periodo de la tasa', k: 'per2', w: 10, nota: 'mensual o anual' },
+    { h: 'Interés fijo', k: 'fijo', w: 12, f: MONEDA }, { h: 'Fecha de pago acordada', k: 'vence', w: 12, f: FECHA, nota: 'Si la pones, el interés en porcentaje se calcula hasta esta fecha.' },
+    { h: 'Cerrado el', k: 'cl', w: 12, f: FECHA, nota: 'Fecha en que lo perdonaste o diste por perdido. Vacío si sigue activo.' }, { h: 'Nota', k: 'nota', w: 22 },
+    { h: 'Interés', k: 'int', w: 12, f: MONEDA, calc: 1 }, { h: 'Total a cobrar', k: 'tot', w: 14, f: MONEDA, calc: 1 }, { h: 'Te ha pagado', k: 'cob', w: 13, f: MONEDA, calc: 1 },
+    { h: 'Pendiente', k: 'pend', w: 13, f: MONEDA, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+  ], { tab: 'FFFFD23F' });
   const G = hoja(wb, 'Metas', [
     { h: 'Usuario', k: 'u', w: 14 }, { h: 'Meta', k: 'n', w: 24 }, { h: 'Objetivo', k: 'obj', w: 14, f: MONEDA }, { h: 'Ahorrado', k: 'ah', w: 14, f: MONEDA }, { h: 'Fecha objetivo', k: 'fecha', w: 12, f: FECHA },
     { h: 'Avance', k: 'av', w: 10, f: PCT, calc: 1 }, { h: 'Falta', k: 'falta', w: 14, f: MONEDA, calc: 1 }, { h: 'Ahorro mensual necesario', k: 'mens', w: 15, f: MONEDA, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
@@ -116,13 +129,14 @@ async function generar(personas) {
     const ac = f.accounts || [], cr = f.credits || [], iv = f.investments || [], txs = f.tx || [];
     const nomAcc = id => { if (!id) return ''; if (String(id).startsWith('cr:')) return (cr.find(c => 'cr:' + c.id === id) || {}).name || ''; return (ac.find(a => a.id === id) || {}).name || ''; };
     for (const a of ac) fila(C, { u, n: a.name, t: a.type, ini: +a.initial || 0, id: a.id }, {
-      ent: n => ['ingreso', 'retiro'].map(t => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$G:$G,$B${n},Movimientos!$C:$C,"${t}")`).join('+') + `+SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$H:$H,$B${n},Movimientos!$C:$C,"transferencia")`,
-      sal: n => ['gasto', 'pago', 'inversion', 'transferencia'].map(t => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$G:$G,$B${n},Movimientos!$C:$C,"${t}")`).join('+'),
+      ent: n => ['ingreso', 'retiro', 'cobro'].map(t => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$G:$G,$B${n},Movimientos!$C:$C,"${t}")`).join('+') + `+SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$H:$H,$B${n},Movimientos!$C:$C,"transferencia")`,
+      sal: n => ['gasto', 'pago', 'inversion', 'prestamo', 'transferencia'].map(t => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$G:$G,$B${n},Movimientos!$C:$C,"${t}")`).join('+'),
       saldo: n => `D${n}+E${n}-F${n}`
     });
     for (const t of txs.slice().sort((a, b) => a.date < b.date ? -1 : 1)) fila(M, {
       u, f: aFecha(t.date), t: t.type, cat: t.cat || '', nota: t.note || '', m: +t.amount || 0, acc: nomAcc(t.acc), to: nomAcc(t.to),
-      cr: t.credit ? ((cr.find(c => c.id === t.credit) || {}).name || '') : '', inv: t.inv ? ((iv.find(x => x.id === t.inv) || {}).name || '') : '', id: t.id
+      cr: t.credit ? ((cr.find(c => c.id === t.credit) || {}).name || '') : '', inv: t.inv ? ((iv.find(x => x.id === t.inv) || {}).name || '') : '', id: t.id,
+      pres: t.lent ? (((f.lent || []).find(x => x.id === t.lent) || {}).nombre || ((f.lent || []).find(x => x.id === t.lent) || {}).persona || '') : ''
     });
     for (const c of cr) fila(R, {
       u, n: c.name, t: c.kind, lim: c.kind === 'tarjeta' ? +c.limit || 0 : null, ini: c.kind === 'tarjeta' ? +c.balance || 0 : +c.principal || 0, rate: +c.rate || 0,
@@ -145,6 +159,16 @@ async function generar(personas) {
       va: n => `IF(K${n}<>"",0,MAX(0,IF(I${n}<>"",I${n},F${n}*(1+(IF(Q${n}>0,Q${n},0)*IF(AND(Q${n}>0,R${n}<>""),MAX(0,MIN(MAX(0,MIN(TODAY()-E${n},IF(H${n}>0,H${n},100000))),R${n}-E${n})),0)+G${n}*(MAX(0,MIN(TODAY()-E${n},IF(H${n}>0,H${n},100000)))-IF(AND(Q${n}>0,R${n}<>""),MAX(0,MIN(MAX(0,MIN(TODAY()-E${n},IF(H${n}>0,H${n},100000))),R${n}-E${n})),0)))/36500))-IF(I${n}<>"",SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$J:$J,$B${n},Movimientos!$C:$C,"retiro",Movimientos!$B:$B,">"&J${n}),L${n})))`,
       g: n => `M${n}+L${n}-F${n}`, rend: n => `IF(F${n}>0,N${n}/F${n},"")`
     });
+    for (const l of f.lent || []) fila(PR, {
+      u, n: l.nombre || l.persona, per: l.persona, rel: l.relacion || 'otro', f: aFecha(l.fecha), m: +l.monto || 0, ti: l.interes || 'ninguno',
+      tasa: l.interes === 'porcentaje' ? +l.tasa || 0 : null, per2: l.interes === 'porcentaje' ? (l.periodo || 'mensual') : null, fijo: l.interes === 'fijo' ? +l.fijo || 0 : null,
+      vence: aFecha(l.vence), cl: aFecha(l.closed), nota: [l.motivo === 'incobrable' ? '[no se cobró]' : '', l.nota || ''].filter(Boolean).join(' '), id: l.id
+    }, {
+      int: n => `IF(G${n}="porcentaje",F${n}*H${n}/100*MAX(0,IF(K${n}<>"",K${n},IF(AND(L${n}<>"",L${n}<TODAY()),L${n},TODAY()))-E${n})/IF(I${n}="anual",365,30.4375),IF(G${n}="fijo",J${n},0))`,
+      tot: n => `F${n}+N${n}`,
+      cob: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$L:$L,$B${n},Movimientos!$C:$C,"cobro")`,
+      pend: n => `IF(AND(L${n}<>"",L${n}<=TODAY()),0,MAX(0,O${n}-P${n}))`
+    });
     for (const g of f.goals || []) fila(G, { u, n: g.name, obj: +g.target || 0, ah: +g.saved || 0, fecha: aFecha(g.date), id: g.id }, {
       av: n => `IF(C${n}>0,D${n}/C${n},"")`, falta: n => `MAX(0,C${n}-D${n})`,
       mens: n => `IF(AND(E${n}<>"",G${n}>0),G${n}/MAX(1,IFERROR(DATEDIF(TODAY(),E${n},"m"),1)),"")`
@@ -155,10 +179,11 @@ async function generar(personas) {
     });
   }
   lista(M, 'C', 2, M.rowCount + EXTRA, TIPOS_MOV);
+  lista(PR, 'D', 2, PR.rowCount + 50, RELS); lista(PR, 'G', 2, PR.rowCount + 50, INTS); lista(PR, 'I', 2, PR.rowCount + 50, ['mensual', 'anual']);
   lista(C, 'C', 2, C.rowCount + 50, TIPOS_CTA);
   lista(R, 'C', 2, R.rowCount + 50, TIPOS_CRED);
   lista(I, 'C', 2, I.rowCount + 50, TIPOS_INV);
-  for (const ws of [M, C, R, I, G]) ws.getColumn(ws.columns.length).font = { color: { argb: 'FF9CB5BF' } };
+  for (const ws of [M, C, R, I, G, PR]) { const k = ws.getRow(1).values.findIndex(v => String(v || '').startsWith('ID')); if (k > 0) ws.getColumn(k).font = { color: { argb: 'FF9CB5BF' } }; }
 
   /* ---------- Instrucciones ---------- */
   const H = wb.addWorksheet('Instrucciones', { properties: { tabColor: { argb: 'FFFFD23F' } } });
@@ -173,7 +198,8 @@ async function generar(personas) {
     ['• Antes de aplicar tus cambios, el sitio guarda un respaldo automático por si algo sale mal.'],
     ['• Si cambias el nombre de una cuenta, crédito o inversión, cámbialo igual en la hoja Movimientos.'],
     ['• Si borras una fila, ese registro se borra del sitio al subir el archivo. No borres la columna Usuario ni las columnas ID.'],
-    ['• Tipos de movimiento: ingreso, gasto, transferencia (usa Cuenta destino), pago (usa Crédito), inversion y retiro (usan Inversión).'],
+    ['• Tipos de movimiento: ingreso, gasto, transferencia (usa Cuenta destino), pago (usa Crédito), inversion y retiro (usan Inversión), prestamo y cobro (usan Préstamo).'],
+    ['• Préstamos a otros: tipo de interés ninguno, porcentaje (con Tasa % y Periodo mensual o anual) o fijo (con Interés fijo).'],
     ['• Tipos de cuenta: efectivo, debito, ahorro, inversion.   Créditos: tarjeta o prestamo.   Inversiones: cetes, pagare, fondo, acciones, cripto, afore, otro.']
   ].forEach(([t, b], i) => { const c = H.getCell('A' + (i + 1)); c.value = t; c.font = b ? { bold: true, size: 16, color: { argb: TINTA } } : { size: 11 }; c.alignment = { wrapText: true }; });
   wb.worksheets.forEach((w, i) => { w.orderNo = i; });
@@ -228,7 +254,7 @@ async function leer(buffer, actuales) {
     const act = sinAcento(v(4));
     const base = existentes.get(u).finanzas || {};
     out.set(u, { perfil: { nombre: txt(v(2)) || existentes.get(u).perfil.nombre, correo: txt(v(3)), activo: act ? !['no', 'n', 'false', '0'].includes(act) : true },
-      finanzas: { v: 1, demo: false, accounts: [], credits: [], investments: [], goals: [], budgets: {}, tx: [], ...{ v: base.v || 1 } } });
+      finanzas: { v: 1, demo: false, accounts: [], credits: [], investments: [], lent: sh('Prestamos') ? [] : (base.lent || []), goals: [], budgets: {}, tx: [], ...{ v: base.v || 1 } } });
   });
   const de = (hoja, i, v) => { const u = txt(v(1)).toLowerCase(); const o = out.get(u); if (!o && existentes.has(u)) err(hoja, i, `el usuario "${u}" no está en la hoja Usuarios.`); else if (!o) avisos.push(`${hoja}, fila ${i}: usuario "${u}" desconocido; se ignoró.`); return o; };
   const monto = (hoja, i, x, campo, req) => { const n = num(x); if (n == null) { if (req) err(hoja, i, `falta ${campo}.`); return req ? 0 : ''; } if (isNaN(n)) { err(hoja, i, `${campo} no es un número.`); return 0; } return n; };
@@ -254,6 +280,16 @@ async function leer(buffer, actuales) {
     if (pr > 0) { if (!ph) err('Inversiones', i, 'pusiste tasa promocional pero falta "Promoción hasta".'); x.promoRate = pr; x.promoHasta = ph || ''; } else { x.promoRate = ''; x.promoHasta = ''; }
     const va = monto('Inversiones', i, v(9), 'el valor registrado'); if (va !== '') { x.value = va; x.valueDate = fecha(v(10)) || st; }
     const cl = fecha(v(11)); if (cl) x.closed = cl; o.finanzas.investments.push(x); });
+  if (sh('Prestamos')) filas('Prestamos', (v, i) => { const o = de('Prestamos', i, v); if (!o) return; const per = txt(v(3)) || txt(v(2)), nombre = txt(v(2)) || per; if (!per) return err('Prestamos', i, 'falta la persona.');
+    if (o.finanzas.lent.some(x => sinAcento(x.nombre) === sinAcento(nombre))) return err('Prestamos', i, `el préstamo "${nombre}" está repetido; usa nombres distintos.`);
+    const f = fecha(v(5)); if (!f) err('Prestamos', i, 'falta la fecha (dd/mm/aaaa).');
+    let ti = sinAcento(v(7)) || 'ninguno'; if (!INTS.includes(ti)) { err('Prestamos', i, 'el tipo de interés debe ser ninguno, porcentaje o fijo.'); ti = 'ninguno'; }
+    let rel = sinAcento(v(4)).replace('companera', 'companero').replace('amiga', 'amigo') || 'otro'; if (!RELS.includes(rel)) rel = 'otro';
+    const l = { id: txt(v(18)) || uid(), nombre, persona: per, relacion: rel, fecha: f || '', monto: monto('Prestamos', i, v(6), 'el monto', 1), interes: ti, tasa: '', periodo: sinAcento(v(9)) === 'anual' ? 'anual' : 'mensual', fijo: '', vence: fecha(v(11)) || '', nota: txt(v(13)).replace('[no se cobró]', '').trim() };
+    if (ti === 'porcentaje') { l.tasa = monto('Prestamos', i, v(8), 'la tasa'); if (!(l.tasa > 0)) err('Prestamos', i, 'falta la tasa %.'); }
+    if (ti === 'fijo') { l.fijo = monto('Prestamos', i, v(10), 'el interés fijo'); if (!(l.fijo > 0)) err('Prestamos', i, 'falta el interés fijo.'); }
+    const cl = fecha(v(12)); if (cl) { l.closed = cl; l.motivo = txt(v(13)).includes('[no se cobró]') ? 'incobrable' : 'perdonado'; }
+    o.finanzas.lent.push(l); });
   filas('Metas', (v, i) => { const o = de('Metas', i, v); if (!o) return; const name = txt(v(2)); if (!name) return err('Metas', i, 'falta el nombre.');
     o.finanzas.goals.push({ id: txt(v(9)) || uid(), name, target: monto('Metas', i, v(3), 'el objetivo', 1), saved: monto('Metas', i, v(4), 'lo ahorrado') || 0, date: fecha(v(5)) || '' }); });
   filas('Presupuestos', (v, i) => { const o = de('Presupuestos', i, v); if (!o) return; const cat = txt(v(2)); if (!cat) return; const l = monto('Presupuestos', i, v(3), 'el límite'); if (l > 0) o.finanzas.budgets[cat] = l; });
@@ -268,6 +304,7 @@ async function leer(buffer, actuales) {
     else { const tc = type === 'gasto' && F.credits.find(c => c.kind === 'tarjeta' && sinAcento(c.name) === sinAcento(accN)); if (tc) t.acc = 'cr:' + tc.id; else return err('Movimientos', i, accN ? `la cuenta "${accN}" no existe en la hoja Cuentas para ese usuario.` : 'falta la cuenta.'); }
     if (type === 'transferencia') { const d = cuenta(txt(v(8))); if (!d) return err('Movimientos', i, 'falta o no existe la cuenta destino.'); t.to = d.id; t.cat = ''; }
     if (type === 'pago') { const c = F.credits.find(c => sinAcento(c.name) === sinAcento(v(9))); if (!c) return err('Movimientos', i, `el crédito "${txt(v(9))}" no existe.`); t.credit = c.id; t.cat = ''; }
+    if (type === 'prestamo' || type === 'cobro') { const l = F.lent.find(x => sinAcento(x.nombre) === sinAcento(v(12))); if (!l) return err('Movimientos', i, `el préstamo "${txt(v(12))}" no existe en la hoja Prestamos.`); t.lent = l.id; t.cat = ''; }
     if (type === 'inversion' || type === 'retiro') { const x = F.investments.find(x => sinAcento(x.name) === sinAcento(v(10))); if (!x) return err('Movimientos', i, `la inversión "${txt(v(10))}" no existe.`); t.inv = x.id; t.cat = ''; }
     if (type === 'gasto' && !t.cat) t.cat = 'Otros gastos';
     if (type === 'ingreso' && !t.cat) t.cat = 'Otros ingresos';
