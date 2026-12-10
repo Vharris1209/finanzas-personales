@@ -1,0 +1,108 @@
+PUBLICAR "FINANZAS PERSONALES" EN INTERNET (funciona siempre, sin tu computadora)
+==============================================================================
+
+Vas a usar 3 servicios. Los tres se pueden usar gratis:
+  - NEON    -> la base de datos donde se guarda todo (usuarios, finanzas, estados de cuenta).
+  - GITHUB  -> donde guardas los archivos del sitio.
+  - RENDER  -> el servidor que mantiene el sitio en linea con un link https.
+
+Tiempo aproximado: 20 a 30 minutos, solo una vez.
+
+
+PASO 1. BASE DE DATOS EN NEON
+-----------------------------
+ 1. Entra a https://neon.com y elige "Sign up". Puedes entrar con tu cuenta de Google.
+ 2. Crea un proyecto (Create project). Nombre: finanzas. Region: la de Estados Unidos
+    (US East), que es la mas cercana a Mexico.
+ 3. Al terminar, busca el boton "Connect" o "Connection string" y COPIA el texto que empieza con
+        postgresql://...
+    Guardalo en un lugar seguro: es la llave de tu base de datos. No lo compartas.
+
+
+PASO 2. SUBIR LOS ARCHIVOS A GITHUB
+-----------------------------------
+ 1. Entra a https://github.com y crea una cuenta (gratis) si no tienes.
+ 2. Arriba a la derecha: "+" -> "New repository".
+      Nombre: finanzas-personales
+      Marca "Private" (privado).  ->  "Create repository".
+ 3. En la pagina del repositorio, da clic en "uploading an existing file".
+ 4. Arrastra desde la carpeta PROYECTO DE APP:
+        servidor.js
+        excel.js
+        importar.js
+        package.json
+        la carpeta public   (completa, con index.html adentro)
+    NO subas la carpeta "datos" ni los archivos .bat.
+ 5. Abajo, clic en "Commit changes".
+
+
+PASO 3. PONER EL SITIO EN LINEA CON RENDER
+------------------------------------------
+ 1. Entra a https://render.com -> "Get Started" -> entra con tu cuenta de GitHub.
+ 2. "New +" -> "Web Service" -> elige tu repositorio finanzas-personales
+    (si no aparece, da permiso a Render para ver tus repositorios).
+ 3. Llena asi:
+      Name:            finanzas-personales   (sera parte de tu link)
+      Language:        Node
+      Build Command:   npm install
+      Start Command:   node servidor.js
+      Instance Type:   Free     -> gratis, pero se "duerme" si nadie entra en 15 minutos
+                                   y la siguiente visita tarda como 1 minuto en abrir.
+                       Starter  -> de paga, siempre encendido y rapido.
+ 4. En "Environment Variables" agrega estas 2 (Add Environment Variable):
+      DATABASE_URL       = el texto postgresql://... que copiaste de Neon
+      EXCEL_CLAVE        = una clave larga que inventes (minimo 16 caracteres),
+                           por ejemplo: MiExcelFinanzas-2026-Manzanillo
+                           Sirve para que tu computadora descargue el Excel.
+    Tu cuenta de administrador (vharris) ya viene incluida en el sitio.
+ 5. Clic en "Deploy Web Service". Espera 2 o 3 minutos hasta que diga "Live".
+ 6. Tu link aparece arriba, algo como:
+        https://finanzas-personales.onrender.com
+    Ese es el link que compartes con todo el municipio.
+
+
+PASO 4. TU PRIMERA ENTRADA COMO ADMINISTRADOR
+---------------------------------------------
+ 1. Abre tu link, abajo da clic en "Acceso de administrador" y entra con tu
+    usuario vharris y tu contrasena de administrador.
+ 2. Te pedira configurar el codigo de verificacion:
+      - Instala Google Authenticator (o Microsoft Authenticator) en tu celular.
+      - Toca "+" -> "Escanear codigo QR" y escanea el que aparece en pantalla.
+      - Escribe el codigo de 6 digitos.
+ 3. Desde ahora, cada vez que entres como administrador te pedira ese codigo.
+    Aunque alguien supiera tu contrasena, sin tu celular NO puede entrar.
+ 4. Nadie mas puede ser administrador: el sistema solo reconoce a vharris.
+ 5. Puedes cambiar tu contrasena en "Mi cuenta" cuando quieras.
+
+
+EL EXCEL EN TU CARPETA
+----------------------
+ - Desde tu Panel de administracion: "Descargar Excel" y "Subir Excel con cambios".
+ - Para que se guarde solo en PROYECTO DE APP\EXCEL: doble clic en ACTUALIZAR EXCEL.bat.
+   La primera vez te pide el link de tu sitio y tu EXCEL_CLAVE, y te ofrece
+   actualizarlo solo cada hora. Cada descarga tambien queda en EXCEL\historial.
+ - Las columnas grises del Excel son formulas (saldos, deudas, patrimonio,
+   rendimientos, presupuestos). Modifica lo demas y subelo desde el panel.
+   Antes de aplicar tus cambios el sitio guarda un respaldo automatico.
+
+
+SI PIERDES TU CELULAR O TU CONTRASENA DE ADMINISTRADOR
+------------------------------------------------------
+ 1. En Render: tu servicio -> "Environment".
+ 2. Agrega  ADMIN_CONTRASENA = (una contrasena nueva)  y  ADMIN_RESTABLECER = 1
+ 3. Guarda (el sitio se reinicia solo). Entra y vuelve a configurar el codigo.
+ 4. IMPORTANTE: despues borra la variable ADMIN_RESTABLECER y guarda otra vez.
+
+
+PARA ACTUALIZAR EL SITIO DESPUES
+--------------------------------
+ Sube a GitHub los archivos nuevos (servidor.js, excel.js, importar.js, package.json, public) (mismo paso 2, "Add file" -> "Upload files",
+ reemplazando los anteriores). Render detecta el cambio y se actualiza solo.
+ Los datos de los usuarios NO se pierden: estan en Neon.
+
+
+LINK CON TU PROPIO NOMBRE (opcional)
+------------------------------------
+ Compra un dominio (por ejemplo en un registrador .com o .mx) y en Render:
+ tu servicio -> Settings -> Custom Domains -> Add. Render te dice que registros
+ poner en tu dominio y el https se configura solo.

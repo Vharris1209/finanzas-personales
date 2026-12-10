@@ -1,0 +1,56 @@
+FINANZAS PERSONALES - Como usarla
+=================================
+
+1) LA PRIMERA VEZ
+   - Instala Node.js (gratis) desde https://nodejs.org  -> boton "LTS". Opciones normales.
+   - Da doble clic en INICIAR.bat. Se abre una ventana negra (el servidor) y el navegador.
+   - Si Windows pregunta por el Firewall, marca "Redes privadas" y dale Permitir.
+   - Registrate TU primero, en esta computadora: esa sera la unica cuenta de ADMINISTRADOR.
+
+2) EL ADMINISTRADOR ERES SOLO TU, Y SOLO DESDE ESTA COMPUTADORA
+   - Nadie mas puede ser administrador: no existe la opcion de dar ese permiso.
+   - La cuenta de administrador solo entra desde esta computadora (http://localhost:3000).
+     Si alguien intenta entrar con ella desde el link o desde otro equipo, se le niega.
+   - Todos los demas que se registren son usuarios normales: solo ven y mueven sus propias finanzas.
+
+3) PARA COMPARTIR CON TODO EL MUNICIPIO
+   - Usa "INICIAR Y COMPARTIR.bat" en lugar de INICIAR.bat.
+   - La primera vez descarga una herramienta gratuita de Cloudflare (~50 MB) para crear el link.
+   - En la ventana negra y en tu panel de Administracion aparece el link, algo como:
+        https://palabras-al-azar.trycloudflare.com
+     Tambien se guarda en el archivo "LINK PARA COMPARTIR.txt".
+   - Ese link funciona desde cualquier celular o computadora, con internet, y va cifrado (https).
+   - IMPORTANTE: el link CAMBIA cada vez que reinicias el servidor; vuelve a compartir el nuevo.
+   - La computadora debe estar encendida, con internet y con la ventana negra abierta.
+     Quita la suspension: Configuracion > Sistema > Inicio/apagado > Suspender: Nunca.
+
+4) DONDE SE GUARDA TODO (carpeta "datos", se crea sola)
+   datos\usuarios\<usuario>\perfil.json     -> nombre, tipo de cuenta, contrasena CIFRADA
+   datos\usuarios\<usuario>\finanzas.json   -> cuentas, movimientos, creditos, inversiones, metas
+   datos\usuarios\<usuario>\estados\        -> estados de cuenta que tu le envias
+   datos\solicitudes.json                   -> peticiones de "olvide mi contrasena"
+   datos\eliminados\                        -> usuarios que borraste (por si los ocupas)
+   No edites estos archivos a mano mientras el servidor este encendido.
+
+5) TU PANEL (pestana "Administracion")
+   - Link para compartir, usuarios, ultimo acceso, dinero, inversiones, deuda y patrimonio.
+   - "Ver finanzas": abres y corriges las finanzas de esa persona (barra amarilla arriba).
+   - "Administrar": nombre, correo, activar/desactivar, contrasena temporal, eliminar,
+     y enviar estados de cuenta (generados con sus registros del mes o subiendo PDF/imagen/Excel).
+
+6) SI ALGUIEN OLVIDA SU CONTRASENA
+   - La recupera sola con su pregunta de seguridad, o te manda una solicitud (sale en rosa
+     en tu panel). Tu le das una contrasena temporal y al entrar el sistema le pide una nueva.
+   - Nadie, ni el administrador, puede ver las contrasenas.
+
+7) EXCEL
+   - Cada vez que alguien hace un cambio, se guarda solo el archivo EXCEL\Finanzas personales.xlsx
+     con todas las personas y los calculos en formulas. Tambien puedes descargarlo y subir
+     cambios desde tu panel ("Subir Excel con cambios"). Antes de aplicarlos se guarda un
+     respaldo en datos\respaldos.
+
+8) INVERSIONES
+   - Cada usuario registra CETES, pagares, fondos, acciones, cripto o Afore: monto, tasa,
+     plazo y de que cuenta salio el dinero. Ve valor actual, ganancia, vencimientos,
+     puede actualizar el valor o registrar retiros, y tiene un simulador de interes compuesto.
+   - Las inversiones cuentan en el patrimonio neto y salen en los estados de cuenta.

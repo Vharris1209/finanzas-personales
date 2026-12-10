@@ -1,0 +1,19 @@
+{
+  "name": "finanzas-personales",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Finanzas personales: cuentas, movimientos, créditos, inversiones, estados de cuenta y panel de administrador",
+  "main": "servidor.js",
+  "scripts": {
+    "start": "node servidor.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "4.10.38",
+    "pg": "^8.13.0"
+  }
+}

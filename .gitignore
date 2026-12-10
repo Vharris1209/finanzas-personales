@@ -1,0 +1,10 @@
+node_modules/
+datos/
+EXCEL/
+excel-config.txt
+.env
+.env.*
+!.env.example
+LINK PARA COMPARTIR.txt
+.neon
+*.log

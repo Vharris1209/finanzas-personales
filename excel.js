@@ -1,0 +1,271 @@
+'use strict';
+/*
+  Excel de Finanzas personales
+  - generar(lista)  -> Buffer .xlsx con todas las personas y sus cálculos hechos con FÓRMULAS de Excel.
+  - leer(buffer)    -> lo que el administrador modificó, listo para guardarse en el sitio.
+  Las columnas con fondo gris son fórmulas: no hace falta tocarlas, Excel las calcula solo.
+*/
+const ExcelJS = require('exceljs');
+const crypto = require('crypto');
+const uid = () => Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+
+const TIPOS_MOV = ['ingreso', 'gasto', 'transferencia', 'pago', 'inversion', 'retiro'];
+const TIPOS_CTA = ['efectivo', 'debito', 'ahorro', 'inversion'];
+const TIPOS_CRED = ['tarjeta', 'prestamo'];
+const TIPOS_INV = ['cetes', 'pagare', 'fondo', 'acciones', 'cripto', 'afore', 'otro'];
+const EXTRA = 400; // filas vacías con listas desplegables para capturar nuevos registros
+
+const MONEDA = '"$"#,##0.00;[Red]-"$"#,##0.00';
+const PCT = '0.0%';
+const FECHA = 'dd/mm/yyyy';
+const TINTA = 'FF06222E', HIELO = 'FFDFF1F7', GRIS = 'FFEEF3F5';
+
+const aFecha = s => { if (!s) return null; const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return y ? new Date(Date.UTC(y, m - 1, d)) : null; };
+const MES1 = 'DATE(YEAR(TODAY()),MONTH(TODAY()),1)';
+
+function hoja(wb, nombre, cols, opciones) {
+  const ws = wb.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }], properties: { tabColor: { argb: (opciones && opciones.tab) || 'FF0F7D93' } } });
+  ws.columns = cols.map(c => ({ header: c.h, key: c.k, width: c.w || 14, style: c.f ? { numFmt: c.f } : {} }));
+  const h = ws.getRow(1);
+  h.font = { bold: true, color: { argb: 'FFFFFFFF' } }; h.alignment = { vertical: 'middle', wrapText: true }; h.height = 32;
+  cols.forEach((c, i) => { h.getCell(i + 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: c.calc ? 'FF3B6272' : TINTA } }; if (c.nota) h.getCell(i + 1).note = c.nota; });
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  ws._calc = cols.map((c, i) => c.calc ? i + 1 : 0).filter(Boolean);
+  return ws;
+}
+function fila(ws, valores, formulas) {
+  const r = ws.addRow(valores), n = r.number;
+  for (const [k, f] of Object.entries(formulas || {})) r.getCell(k).value = { formula: f(n) };
+  for (const c of ws._calc) r.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GRIS } };
+  return r;
+}
+function lista(ws, col, desde, hasta, valores) {
+  for (let i = desde; i <= hasta; i++) ws.getCell(col + i).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + valores.join(',') + '"'], showErrorMessage: true, errorTitle: 'Valor no válido', error: 'Elige un valor de la lista: ' + valores.join(', ') };
+}
+
+async function generar(personas) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Finanzas personales'; wb.created = new Date();
+  wb.calcProperties.fullCalcOnLoad = true;
+
+  /* ---------- Usuarios ---------- */
+  const U = hoja(wb, 'Usuarios', [
+    { h: 'Usuario', k: 'u', w: 16, nota: 'No lo cambies: así se identifica a cada persona.' }, { h: 'Nombre', k: 'nombre', w: 26 }, { h: 'Correo', k: 'correo', w: 26 },
+    { h: 'Cuenta activa', k: 'activa', w: 10, nota: 'Sí o No. Si pones No, la persona ya no puede entrar.' }, { h: 'Registro', k: 'creado', w: 12, f: FECHA }, { h: 'Último acceso', k: 'ultimo', w: 12, f: FECHA },
+    { h: 'Dinero en cuentas', k: 'cash', w: 15, f: MONEDA, calc: 1 }, { h: 'Inversiones', k: 'inv', w: 15, f: MONEDA, calc: 1 }, { h: 'Deuda', k: 'deuda', w: 15, f: MONEDA, calc: 1 },
+    { h: 'Patrimonio neto', k: 'nw', w: 16, f: MONEDA, calc: 1 }, { h: 'Ingresos del mes', k: 'im', w: 15, f: MONEDA, calc: 1 }, { h: 'Gastos del mes', k: 'gm', w: 15, f: MONEDA, calc: 1 },
+    { h: 'Ahorro del mes', k: 'am', w: 15, f: MONEDA, calc: 1 }
+  ], { tab: TINTA });
+  for (const p of personas) {
+    fila(U, { u: p.perfil.usuario, nombre: p.perfil.nombre, correo: p.perfil.correo || '', activa: p.perfil.activo === false ? 'No' : 'Sí', creado: p.perfil.creado ? new Date(p.perfil.creado) : null, ultimo: p.perfil.ultimoAcceso ? new Date(p.perfil.ultimoAcceso) : null }, {
+      cash: n => `SUMIFS(Cuentas!$G:$G,Cuentas!$A:$A,$A${n})`,
+      inv: n => `SUMIFS(Inversiones!$M:$M,Inversiones!$A:$A,$A${n})`,
+      deuda: n => `SUMIFS(Creditos!$O:$O,Creditos!$A:$A,$A${n})`,
+      nw: n => `G${n}+H${n}-I${n}`,
+      im: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$C:$C,"ingreso",Movimientos!$B:$B,">="&${MES1})`,
+      gm: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$C:$C,"gasto",Movimientos!$B:$B,">="&${MES1})`,
+      am: n => `K${n}-L${n}`
+    });
+  }
+  const tot = U.rowCount + 1, last = U.rowCount;
+  if (personas.length) {
+    const r = U.getRow(tot + 1); r.getCell(1).value = 'TOTAL'; r.font = { bold: true };
+    for (const c of ['G', 'H', 'I', 'J', 'K', 'L', 'M']) r.getCell(c).value = { formula: `SUM(${c}2:${c}${last})` };
+    r.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HIELO } }; });
+  }
+  lista(U, 'D', 2, last, ['Sí', 'No']);
+
+  /* ---------- Movimientos (se crea antes de usarse en fórmulas; el orden de hojas no importa) ---------- */
+  const C = hoja(wb, 'Cuentas', [
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Cuenta', k: 'n', w: 22, nota: 'Si le cambias el nombre, cámbialo también en Movimientos.' }, { h: 'Tipo', k: 't', w: 12 }, { h: 'Saldo inicial', k: 'ini', w: 14, f: MONEDA },
+    { h: 'Entradas', k: 'ent', w: 14, f: MONEDA, calc: 1 }, { h: 'Salidas', k: 'sal', w: 14, f: MONEDA, calc: 1 }, { h: 'Saldo actual', k: 'saldo', w: 15, f: MONEDA, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+  ]);
+  const M = hoja(wb, 'Movimientos', [
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Fecha', k: 'f', w: 12, f: FECHA }, { h: 'Tipo', k: 't', w: 13, nota: 'ingreso, gasto, transferencia, pago (a un crédito), inversion, retiro (de una inversión)' },
+    { h: 'Categoría', k: 'cat', w: 16 }, { h: 'Concepto', k: 'nota', w: 26 }, { h: 'Monto', k: 'm', w: 13, f: MONEDA },
+    { h: 'Cuenta o tarjeta', k: 'acc', w: 20, nota: 'Nombre de la cuenta (o de la tarjeta de crédito, solo en gastos) tal como aparece en la hoja Cuentas / Creditos.' },
+    { h: 'Cuenta destino', k: 'to', w: 18, nota: 'Solo en transferencias.' }, { h: 'Crédito', k: 'cr', w: 18, nota: 'Solo en pagos: nombre del crédito.' }, { h: 'Inversión', k: 'inv', w: 18, nota: 'Solo en inversion / retiro.' }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+  ]);
+  const R = hoja(wb, 'Creditos', [
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Crédito', k: 'n', w: 22 }, { h: 'Tipo', k: 't', w: 11 }, { h: 'Límite (tarjeta)', k: 'lim', w: 14, f: MONEDA },
+    { h: 'Saldo inicial / monto prestado', k: 'ini', w: 16, f: MONEDA }, { h: 'Tasa anual %', k: 'rate', w: 10, f: '0.00' }, { h: 'Día de corte', k: 'cut', w: 9 }, { h: 'Día de pago', k: 'pay', w: 9 },
+    { h: 'Plazo (meses)', k: 'meses', w: 9 }, { h: 'Fecha 1er pago', k: 'start', w: 12, f: FECHA }, { h: 'Pago mínimo %', k: 'minp', w: 9, f: '0.0' },
+    { h: 'Cargos', k: 'carg', w: 13, f: MONEDA, calc: 1 }, { h: 'Pagos', k: 'pag', w: 13, f: MONEDA, calc: 1 }, { h: 'Núm. pagos', k: 'np', w: 9, calc: 1 },
+    { h: 'Saldo actual', k: 'saldo', w: 15, f: MONEDA, calc: 1, nota: 'Préstamos: calculado con interés compuesto mensual y el promedio de pagos.' },
+    { h: 'Pago mensual / mínimo', k: 'pm', w: 15, f: MONEDA, calc: 1 }, { h: 'Uso de la tarjeta', k: 'uso', w: 11, f: PCT, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+  ], { tab: 'FFFF2E7E' });
+  const I = hoja(wb, 'Inversiones', [
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Inversión', k: 'n', w: 22 }, { h: 'Tipo', k: 't', w: 11 }, { h: 'Institución', k: 'inst', w: 16 }, { h: 'Fecha de inicio', k: 'start', w: 12, f: FECHA },
+    { h: 'Monto invertido', k: 'm', w: 14, f: MONEDA }, { h: 'Tasa anual %', k: 'rate', w: 10, f: '0.00' }, { h: 'Plazo (días)', k: 'days', w: 9 },
+    { h: 'Valor registrado', k: 'val', w: 14, f: MONEDA, nota: 'Opcional: el valor real que reporta la institución. Si lo pones, se usa en lugar de la tasa.' }, { h: 'Fecha del valor', k: 'vd', w: 12, f: FECHA },
+    { h: 'Fecha de liquidación', k: 'cl', w: 12, f: FECHA }, { h: 'Retirado', k: 'ret', w: 13, f: MONEDA, calc: 1 }, { h: 'Valor actual', k: 'va', w: 14, f: MONEDA, calc: 1 },
+    { h: 'Ganancia', k: 'g', w: 13, f: MONEDA, calc: 1 }, { h: 'Rendimiento', k: 'rend', w: 11, f: PCT, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+  ], { tab: 'FF0B7A5A' });
+  const G = hoja(wb, 'Metas', [
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Meta', k: 'n', w: 24 }, { h: 'Objetivo', k: 'obj', w: 14, f: MONEDA }, { h: 'Ahorrado', k: 'ah', w: 14, f: MONEDA }, { h: 'Fecha objetivo', k: 'fecha', w: 12, f: FECHA },
+    { h: 'Avance', k: 'av', w: 10, f: PCT, calc: 1 }, { h: 'Falta', k: 'falta', w: 14, f: MONEDA, calc: 1 }, { h: 'Ahorro mensual necesario', k: 'mens', w: 15, f: MONEDA, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+  ]);
+  const P = hoja(wb, 'Presupuestos', [
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Categoría', k: 'cat', w: 18 }, { h: 'Límite mensual', k: 'lim', w: 14, f: MONEDA },
+    { h: 'Gastado este mes', k: 'g', w: 15, f: MONEDA, calc: 1 }, { h: 'Disponible', k: 'd', w: 14, f: MONEDA, calc: 1 }, { h: 'Usado', k: 'p', w: 10, f: PCT, calc: 1 }
+  ]);
+
+  for (const p of personas) {
+    const u = p.perfil.usuario, f = p.finanzas || {};
+    const ac = f.accounts || [], cr = f.credits || [], iv = f.investments || [], txs = f.tx || [];
+    const nomAcc = id => { if (!id) return ''; if (String(id).startsWith('cr:')) return (cr.find(c => 'cr:' + c.id === id) || {}).name || ''; return (ac.find(a => a.id === id) || {}).name || ''; };
+    for (const a of ac) fila(C, { u, n: a.name, t: a.type, ini: +a.initial || 0, id: a.id }, {
+      ent: n => ['ingreso', 'retiro'].map(t => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$G:$G,$B${n},Movimientos!$C:$C,"${t}")`).join('+') + `+SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$H:$H,$B${n},Movimientos!$C:$C,"transferencia")`,
+      sal: n => ['gasto', 'pago', 'inversion', 'transferencia'].map(t => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$G:$G,$B${n},Movimientos!$C:$C,"${t}")`).join('+'),
+      saldo: n => `D${n}+E${n}-F${n}`
+    });
+    for (const t of txs.slice().sort((a, b) => a.date < b.date ? -1 : 1)) fila(M, {
+      u, f: aFecha(t.date), t: t.type, cat: t.cat || '', nota: t.note || '', m: +t.amount || 0, acc: nomAcc(t.acc), to: nomAcc(t.to),
+      cr: t.credit ? ((cr.find(c => c.id === t.credit) || {}).name || '') : '', inv: t.inv ? ((iv.find(x => x.id === t.inv) || {}).name || '') : '', id: t.id
+    });
+    for (const c of cr) fila(R, {
+      u, n: c.name, t: c.kind, lim: c.kind === 'tarjeta' ? +c.limit || 0 : null, ini: c.kind === 'tarjeta' ? +c.balance || 0 : +c.principal || 0, rate: +c.rate || 0,
+      cut: c.kind === 'tarjeta' ? +c.cutDay || null : null, pay: c.kind === 'tarjeta' ? +c.payDay || null : null, meses: c.kind === 'prestamo' ? +c.months || null : null,
+      start: c.kind === 'prestamo' ? aFecha(c.start) : null, minp: c.kind === 'tarjeta' ? +c.minPct || 5 : null, id: c.id
+    }, {
+      carg: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$G:$G,$B${n},Movimientos!$C:$C,"gasto")`,
+      pag: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$I:$I,$B${n},Movimientos!$C:$C,"pago")`,
+      np: n => `COUNTIFS(Movimientos!$A:$A,$A${n},Movimientos!$I:$I,$B${n},Movimientos!$C:$C,"pago")`,
+      saldo: n => `IF(C${n}="tarjeta",E${n}+L${n}-M${n},IF(N${n}=0,E${n},MAX(0,-FV(F${n}/1200,N${n},-(M${n}/N${n}),E${n}))))`,
+      pm: n => `IF(C${n}="prestamo",IF(I${n}>0,IF(F${n}=0,E${n}/I${n},PMT(F${n}/1200,I${n},-E${n})),""),MAX(0,O${n})*K${n}/100)`,
+      uso: n => `IF(AND(C${n}="tarjeta",D${n}>0),O${n}/D${n},"")`
+    });
+    for (const x of iv) fila(I, {
+      u, n: x.name, t: x.type, inst: x.inst || '', start: aFecha(x.start), m: +x.amount || 0, rate: x.rate === '' || x.rate == null ? null : +x.rate, days: +x.days || null,
+      val: x.value === '' || x.value == null ? null : +x.value, vd: aFecha(x.valueDate), cl: aFecha(x.closed), id: x.id
+    }, {
+      ret: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$J:$J,$B${n},Movimientos!$C:$C,"retiro")`,
+      va: n => `IF(K${n}<>"",0,MAX(0,IF(I${n}<>"",I${n},IF(G${n}>0,F${n}*(1+G${n}/100*MAX(0,MIN(TODAY()-E${n},IF(H${n}>0,H${n},100000)))/365),F${n}))-IF(I${n}<>"",SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$J:$J,$B${n},Movimientos!$C:$C,"retiro",Movimientos!$B:$B,">"&J${n}),L${n})))`,
+      g: n => `M${n}+L${n}-F${n}`, rend: n => `IF(F${n}>0,N${n}/F${n},"")`
+    });
+    for (const g of f.goals || []) fila(G, { u, n: g.name, obj: +g.target || 0, ah: +g.saved || 0, fecha: aFecha(g.date), id: g.id }, {
+      av: n => `IF(C${n}>0,D${n}/C${n},"")`, falta: n => `MAX(0,C${n}-D${n})`,
+      mens: n => `IF(AND(E${n}<>"",G${n}>0),G${n}/MAX(1,IFERROR(DATEDIF(TODAY(),E${n},"m"),1)),"")`
+    });
+    for (const [cat, lim] of Object.entries(f.budgets || {})) fila(P, { u, cat, lim: +lim || 0 }, {
+      g: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$D:$D,$B${n},Movimientos!$C:$C,"gasto",Movimientos!$B:$B,">="&${MES1})`,
+      d: n => `C${n}-D${n}`, p: n => `IF(C${n}>0,D${n}/C${n},"")`
+    });
+  }
+  lista(M, 'C', 2, M.rowCount + EXTRA, TIPOS_MOV);
+  lista(C, 'C', 2, C.rowCount + 50, TIPOS_CTA);
+  lista(R, 'C', 2, R.rowCount + 50, TIPOS_CRED);
+  lista(I, 'C', 2, I.rowCount + 50, TIPOS_INV);
+  for (const ws of [M, C, R, I, G]) ws.getColumn(ws.columns.length).font = { color: { argb: 'FF9CB5BF' } };
+
+  /* ---------- Instrucciones ---------- */
+  const H = wb.addWorksheet('Instrucciones', { properties: { tabColor: { argb: 'FFFFD23F' } } });
+  H.getColumn(1).width = 110;
+  [
+    ['Finanzas personales — copia en Excel', true],
+    ['Generado: ' + new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })],
+    [''],
+    ['• Las columnas con encabezado gris claro son FÓRMULAS: Excel las calcula solo (saldos, deudas, patrimonio, rendimientos, presupuestos).'],
+    ['• Puedes modificar las demás columnas: nombres, montos, fechas, tasas, etc. También puedes agregar filas nuevas (deja vacío el ID).'],
+    ['• Para que tus cambios se vean en el sitio: entra a tu Panel de administración → "Subir Excel con cambios" y elige este archivo.'],
+    ['• Antes de aplicar tus cambios, el sitio guarda un respaldo automático por si algo sale mal.'],
+    ['• Si cambias el nombre de una cuenta, crédito o inversión, cámbialo igual en la hoja Movimientos.'],
+    ['• Si borras una fila, ese registro se borra del sitio al subir el archivo. No borres la columna Usuario ni las columnas ID.'],
+    ['• Tipos de movimiento: ingreso, gasto, transferencia (usa Cuenta destino), pago (usa Crédito), inversion y retiro (usan Inversión).'],
+    ['• Tipos de cuenta: efectivo, debito, ahorro, inversion.   Créditos: tarjeta o prestamo.   Inversiones: cetes, pagare, fondo, acciones, cripto, afore, otro.']
+  ].forEach(([t, b], i) => { const c = H.getCell('A' + (i + 1)); c.value = t; c.font = b ? { bold: true, size: 16, color: { argb: TINTA } } : { size: 11 }; c.alignment = { wrapText: true }; });
+  wb.worksheets.forEach((w, i) => { w.orderNo = i; });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/* =================== leer un Excel modificado =================== */
+function val(c) {
+  let v = c && c.value;
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    if ('result' in v) v = v.result; else if (v.richText) v = v.richText.map(r => r.text).join(''); else if ('text' in v) v = v.text; else if ('formula' in v || 'sharedFormula' in v) v = null;
+  }
+  return v === undefined ? null : v;
+}
+const txt = v => v == null ? '' : String(v).trim();
+const num = v => { if (v == null || v === '') return null; if (typeof v === 'number') return v; const n = parseFloat(String(v).replace(/[$,\s]/g, '')); return isNaN(n) ? NaN : n; };
+const pad = n => String(n).padStart(2, '0');
+function fecha(v) {
+  if (v == null || v === '') return '';
+  if (v instanceof Date) return v.getUTCFullYear() + '-' + pad(v.getUTCMonth() + 1) + '-' + pad(v.getUTCDate());
+  if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 864e5)); return fecha(d); }
+  let m = String(v).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return m[1] + '-' + pad(m[2]) + '-' + pad(m[3]);
+  m = String(v).trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
+  return null;
+}
+const sinAcento = s => txt(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+async function leer(buffer, actuales) {
+  const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(buffer); }
+  catch (e) {   // algunos programas guardan las notas de celda de forma que la librería no entiende: se quitan y se vuelve a intentar
+    const JSZip = require('jszip'), z = await JSZip.loadAsync(buffer);
+    for (const f of Object.keys(z.files)) if (/^xl\/(comments\d*\.xml|drawings\/vmlDrawing\d*\.vml|threadedComments\/)/i.test(f)) z.remove(f);
+    for (const f of Object.keys(z.files)) if (/^xl\/worksheets\/_rels\/.*\.rels$/.test(f)) { const t = await z.file(f).async('string'); z.file(f, t.replace(/<Relationship[^>]*(comments|vmlDrawing)[^>]*\/>/gi, '')); }
+    for (const f of Object.keys(z.files)) if (/^xl\/worksheets\/sheet\d+\.xml$/.test(f)) { const t = await z.file(f).async('string'); z.file(f, t.replace(/<legacyDrawing[^>]*\/>/g, '')); }
+    const ct = await z.file('[Content_Types].xml').async('string'); z.file('[Content_Types].xml', ct.replace(/<Override[^>]*(comments|vmlDrawing)[^>]*\/>/gi, ''));
+    await wb.xlsx.load(await z.generateAsync({ type: 'nodebuffer' }));
+  }
+  const errores = [], avisos = [];
+  const sh = n => wb.getWorksheet(n);
+  for (const n of ['Usuarios', 'Cuentas', 'Movimientos', 'Creditos', 'Inversiones', 'Metas', 'Presupuestos']) if (!sh(n)) errores.push('Falta la hoja "' + n + '". Usa un Excel descargado desde el panel.');
+  if (errores.length) return { errores };
+  const filas = (n, f) => { const ws = sh(n); ws.eachRow({ includeEmpty: false }, (r, i) => { if (i === 1) return; const v = k => val(r.getCell(k)); if (!txt(v(1)) || txt(v(1)).toUpperCase() === 'TOTAL') return; f(v, i); }); };
+  const err = (hoja, i, m) => { if (errores.length < 40) errores.push(`${hoja}, fila ${i}: ${m}`); };
+  const existentes = new Map(actuales.map(p => [p.perfil.usuario, p]));
+  const out = new Map(); // usuario -> {perfil cambios, finanzas}
+
+  filas('Usuarios', (v, i) => {
+    const u = txt(v(1)).toLowerCase();
+    if (!existentes.has(u)) { avisos.push(`Usuarios, fila ${i}: "${u}" no existe en el sitio (las cuentas nuevas se crean registrándose).`); return; }
+    if (out.has(u)) { err('Usuarios', i, `"${u}" está repetido.`); return; }
+    const act = sinAcento(v(4));
+    const base = existentes.get(u).finanzas || {};
+    out.set(u, { perfil: { nombre: txt(v(2)) || existentes.get(u).perfil.nombre, correo: txt(v(3)), activo: act ? !['no', 'n', 'false', '0'].includes(act) : true },
+      finanzas: { v: 1, demo: false, accounts: [], credits: [], investments: [], goals: [], budgets: {}, tx: [], ...{ v: base.v || 1 } } });
+  });
+  const de = (hoja, i, v) => { const u = txt(v(1)).toLowerCase(); const o = out.get(u); if (!o && existentes.has(u)) err(hoja, i, `el usuario "${u}" no está en la hoja Usuarios.`); else if (!o) avisos.push(`${hoja}, fila ${i}: usuario "${u}" desconocido; se ignoró.`); return o; };
+  const monto = (hoja, i, x, campo, req) => { const n = num(x); if (n == null) { if (req) err(hoja, i, `falta ${campo}.`); return req ? 0 : ''; } if (isNaN(n)) { err(hoja, i, `${campo} no es un número.`); return 0; } return n; };
+
+  filas('Cuentas', (v, i) => { const o = de('Cuentas', i, v); if (!o) return; const name = txt(v(2)); if (!name) return err('Cuentas', i, 'falta el nombre de la cuenta.');
+    let t = sinAcento(v(3)) || 'debito'; if (!TIPOS_CTA.includes(t)) { err('Cuentas', i, `tipo "${txt(v(3))}" no válido (${TIPOS_CTA.join(', ')}).`); t = 'debito'; }
+    if (o.finanzas.accounts.some(a => sinAcento(a.name) === sinAcento(name))) return err('Cuentas', i, `la cuenta "${name}" está repetida para ese usuario.`);
+    o.finanzas.accounts.push({ id: txt(v(8)) || uid(), name, type: t, initial: monto('Cuentas', i, v(4), 'el saldo inicial') || 0 }); });
+  filas('Creditos', (v, i) => { const o = de('Creditos', i, v); if (!o) return; const name = txt(v(2)); if (!name) return err('Creditos', i, 'falta el nombre.');
+    const kind = sinAcento(v(3)); if (!TIPOS_CRED.includes(kind)) return err('Creditos', i, 'el tipo debe ser tarjeta o prestamo.');
+    const c = { id: txt(v(18)) || uid(), kind, name, rate: monto('Creditos', i, v(6), 'la tasa') || 0 };
+    if (kind === 'tarjeta') Object.assign(c, { limit: monto('Creditos', i, v(4), 'el límite', 1), balance: monto('Creditos', i, v(5), 'el saldo inicial') || 0, cutDay: monto('Creditos', i, v(7), 'el día de corte') || 1, payDay: monto('Creditos', i, v(8), 'el día de pago') || 1, minPct: monto('Creditos', i, v(11), 'el pago mínimo') || 5 });
+    else { const st = fecha(v(10)); if (!st) err('Creditos', i, 'falta la fecha del 1er pago (dd/mm/aaaa).'); Object.assign(c, { principal: monto('Creditos', i, v(5), 'el monto prestado', 1), months: monto('Creditos', i, v(9), 'el plazo', 1), start: st || '' }); }
+    o.finanzas.credits.push(c); });
+  filas('Inversiones', (v, i) => { const o = de('Inversiones', i, v); if (!o) return; const name = txt(v(2)); if (!name) return err('Inversiones', i, 'falta el nombre.');
+    let t = sinAcento(v(3)) || 'otro'; if (!TIPOS_INV.includes(t)) { err('Inversiones', i, `tipo "${txt(v(3))}" no válido (${TIPOS_INV.join(', ')}).`); t = 'otro'; }
+    const st = fecha(v(5)); if (!st) err('Inversiones', i, 'falta la fecha de inicio (dd/mm/aaaa).');
+    const x = { id: txt(v(16)) || uid(), name, type: t, inst: txt(v(4)), start: st || '', amount: monto('Inversiones', i, v(6), 'el monto', 1), rate: monto('Inversiones', i, v(7), 'la tasa'), days: monto('Inversiones', i, v(8), 'el plazo') };
+    const va = monto('Inversiones', i, v(9), 'el valor registrado'); if (va !== '') { x.value = va; x.valueDate = fecha(v(10)) || st; }
+    const cl = fecha(v(11)); if (cl) x.closed = cl; o.finanzas.investments.push(x); });
+  filas('Metas', (v, i) => { const o = de('Metas', i, v); if (!o) return; const name = txt(v(2)); if (!name) return err('Metas', i, 'falta el nombre.');
+    o.finanzas.goals.push({ id: txt(v(9)) || uid(), name, target: monto('Metas', i, v(3), 'el objetivo', 1), saved: monto('Metas', i, v(4), 'lo ahorrado') || 0, date: fecha(v(5)) || '' }); });
+  filas('Presupuestos', (v, i) => { const o = de('Presupuestos', i, v); if (!o) return; const cat = txt(v(2)); if (!cat) return; const l = monto('Presupuestos', i, v(3), 'el límite'); if (l > 0) o.finanzas.budgets[cat] = l; });
+  filas('Movimientos', (v, i) => { const o = de('Movimientos', i, v); if (!o) return; const F = o.finanzas;
+    const type = sinAcento(v(3)); if (!TIPOS_MOV.includes(type)) return err('Movimientos', i, `tipo "${txt(v(3))}" no válido (${TIPOS_MOV.join(', ')}).`);
+    const date = fecha(v(2)); if (!date) return err('Movimientos', i, 'fecha no válida (usa dd/mm/aaaa).');
+    const amount = monto('Movimientos', i, v(6), 'el monto', 1); if (!(amount > 0)) return err('Movimientos', i, 'el monto debe ser mayor que cero.');
+    const cuenta = n => F.accounts.find(a => sinAcento(a.name) === sinAcento(n));
+    const t = { id: txt(v(11)) || uid(), date, type, amount, cat: txt(v(4)), note: txt(v(5)) };
+    const accN = txt(v(7)), a = cuenta(accN);
+    if (a) t.acc = a.id;
+    else { const tc = type === 'gasto' && F.credits.find(c => c.kind === 'tarjeta' && sinAcento(c.name) === sinAcento(accN)); if (tc) t.acc = 'cr:' + tc.id; else return err('Movimientos', i, accN ? `la cuenta "${accN}" no existe en la hoja Cuentas para ese usuario.` : 'falta la cuenta.'); }
+    if (type === 'transferencia') { const d = cuenta(txt(v(8))); if (!d) return err('Movimientos', i, 'falta o no existe la cuenta destino.'); t.to = d.id; t.cat = ''; }
+    if (type === 'pago') { const c = F.credits.find(c => sinAcento(c.name) === sinAcento(v(9))); if (!c) return err('Movimientos', i, `el crédito "${txt(v(9))}" no existe.`); t.credit = c.id; t.cat = ''; }
+    if (type === 'inversion' || type === 'retiro') { const x = F.investments.find(x => sinAcento(x.name) === sinAcento(v(10))); if (!x) return err('Movimientos', i, `la inversión "${txt(v(10))}" no existe.`); t.inv = x.id; t.cat = ''; }
+    if (type === 'gasto' && !t.cat) t.cat = 'Otros gastos';
+    if (type === 'ingreso' && !t.cat) t.cat = 'Otros ingresos';
+    F.tx.push(t); });
+  return { errores, avisos, cambios: out };
+}
+
+module.exports = { generar, leer };
