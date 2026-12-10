@@ -192,10 +192,10 @@ function cuerpo(req, max) {
     req.on('error', mal);
   });
 }
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf', '.xml': 'application/xml; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xls': 'application/vnd.ms-excel', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' };
-const SUBIBLES = ['.html', '.pdf', '.png', '.jpg', '.jpeg', '.webp', '.xlsx', '.xls', '.csv', '.txt', '.docx'];
+const SUBIBLES = ['.html', '.pdf', '.xml', '.png', '.jpg', '.jpeg', '.webp', '.xlsx', '.xls', '.csv', '.txt', '.docx'];
 function nombreArchivo(n) {
   let s = path.basename(String(n || 'estado')).replace(/[^\wáéíóúñÁÉÍÓÚÑüÜ .()-]/g, '_').replace(/^\.+/, '').slice(0, 120);
   if (!s) s = 'estado';
@@ -367,7 +367,9 @@ async function rutas(req, res, url) {
     res.writeHead(200, { 'Content-Type': a.tipo, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(a.nombre), 'Content-Length': a.buf.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     return res.end(a.buf);
   }
-  if (m === 'GET' && p === '/api/estados') return json(res, 200, { estados: await DB.estados(U) });
+  const esHtml = f => /\.html?$/i.test(String(f || ''));
+  if (m === 'GET' && p === '/api/estados') return json(res, 200, { estados: (await DB.estados(U)).filter(f => !esHtml(f.archivo)) });
+  if (m === 'GET' && p === '/api/estados/archivo' && esHtml(url.searchParams.get('f'))) return err(res, 404, 'Ese archivo ya no está disponible.');
   if (m === 'GET' && p === '/api/estados/archivo') return enviarEstado(res, U, url.searchParams.get('f'), url.searchParams.get('d'));
 
   /* --- administrador --- */
@@ -421,11 +423,15 @@ async function rutas(req, res, url) {
     return json(res, 200, { temporal: nueva });
   }
   if (sub === '/estados' && m === 'GET') return json(res, 200, { estados: await DB.estados(u) });
-  if (sub === '/estado' && m === 'POST') {   // el administrador genera el PDF y se lo envía al usuario
-    const b = await cuerpo(req, 6e6);
-    try { const a = await armarEstado('pdf', b.datos); const nom = await guardarEstado(u, a.nombre, a.buf.toString('base64')); return json(res, 200, { archivo: nom, estados: await DB.estados(u) }); }
-    catch (e) { return err(res, 400, 'No se pudo generar el PDF: ' + e.message); }
+  if (sub === '/estado' && m === 'POST') {   // el administrador genera y envía el estado de cuenta en los formatos que elija
+    const b = await cuerpo(req, 6e6), fs2 = [...new Set((Array.isArray(b.formatos) ? b.formatos : ['pdf']).filter(f => ['pdf', 'xml', 'csv'].includes(f)))];
+    if (!fs2.length) return err(res, 400, 'Elige al menos un formato.');
+    try { const hechos = []; for (const f of fs2) { const a = await armarEstado(f, b.datos); await DB.borrarEstado(u, nombreArchivo(a.nombre)); hechos.push(await guardarEstado(u, a.nombre, a.buf.toString('base64'))); }
+      if (b.reemplaza && /\.html?$/i.test(String(b.reemplaza))) await DB.borrarEstado(u, path.basename(String(b.reemplaza)));
+      return json(res, 200, { archivos: hechos, estados: await DB.estados(u) }); }
+    catch (e) { return err(res, 400, 'No se pudo generar: ' + e.message); }
   }
+
   if (sub === '/estado/vista' && m === 'POST') { const b = await cuerpo(req, 6e6); try { return json(res, 200, { url: guardarDescarga(U, await armarEstado(String(b.formato || 'pdf'), b.datos)) }); } catch (e) { return err(res, 400, e.message); } }
   if (sub === '/estados' && m === 'POST') { const b = await cuerpo(req, 25e6); const nom = await guardarEstado(u, b.nombre, b.base64); return json(res, 200, { archivo: nom, estados: await DB.estados(u) }); }
   if (sub === '/estados/archivo' && m === 'GET') return enviarEstado(res, u, url.searchParams.get('f'), url.searchParams.get('d'));
