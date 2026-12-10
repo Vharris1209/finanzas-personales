@@ -214,6 +214,11 @@ async function enviarEstado(res, u, f, descargar) {
   });
   res.end(buf);
 }
+/* descargas: el sitio pide el archivo, el servidor lo arma y da un enlace directo (funciona en celulares) */
+const DESCARGAS = new Map();
+const TIPOS_DESC = { pdf: 'application/pdf', xml: 'application/xml; charset=utf-8', csv: 'text/csv; charset=utf-8' };
+async function armarEstado(formato, datos) { const E = require('./estado'); const f = ['pdf', 'xml', 'csv'].includes(formato) ? formato : 'pdf'; return { buf: await E[f](datos), nombre: E.nombreArchivo(datos, f), tipo: TIPOS_DESC[f] }; }
+function guardarDescarga(u, a) { const now = Date.now(); for (const [k, v] of DESCARGAS) if (v.exp < now) DESCARGAS.delete(k); const t = crypto.randomBytes(18).toString('hex'); DESCARGAS.set(t, { u, ...a, exp: now + 10 * 60e3 }); return '/api/descarga/' + t; }
 async function guardarEstado(u, nombre, base64) {
   let nom = nombreArchivo(nombre); const ext = path.extname(nom), raiz = nom.slice(0, -ext.length); let i = 2;
   while (await DB.existeEstado(u, nom)) nom = `${raiz} (${i++})${ext}`;
@@ -348,6 +353,20 @@ async function rutas(req, res, url) {
     try { return json(res, 200, await require('./importar').leer(b.nombre, Buffer.from(String(b.base64 || ''), 'base64'))); }
     catch (e) { console.error('importar:', e.message); return err(res, 400, 'No pude leer ese archivo. Prueba con el Excel o CSV que da tu banca en línea.'); }
   }
+  if (m === 'POST' && p === '/api/estado/descarga') {
+    if (bloqueado('d:' + U)) return err(res, 429, 'Espera un momento antes de descargar otro archivo.');
+    fallo('d:' + U, 60, 5);
+    const b = await cuerpo(req, 6e6);
+    try { return json(res, 200, { url: guardarDescarga(U, await armarEstado(String(b.formato || 'pdf'), b.datos)) }); }
+    catch (e) { console.error('estado:', e.message); return err(res, 400, 'No se pudo generar el archivo: ' + e.message); }
+  }
+  let dm = p.match(/^\/api\/descarga\/([a-f0-9]{36})$/);
+  if (m === 'GET' && dm) {
+    const a = DESCARGAS.get(dm[1]);
+    if (!a || a.exp < Date.now() || a.u !== U) return err(res, 404, 'El enlace ya venció. Vuelve a generar el archivo.');
+    res.writeHead(200, { 'Content-Type': a.tipo, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(a.nombre), 'Content-Length': a.buf.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(a.buf);
+  }
   if (m === 'GET' && p === '/api/estados') return json(res, 200, { estados: await DB.estados(U) });
   if (m === 'GET' && p === '/api/estados/archivo') return enviarEstado(res, U, url.searchParams.get('f'), url.searchParams.get('d'));
 
@@ -402,6 +421,12 @@ async function rutas(req, res, url) {
     return json(res, 200, { temporal: nueva });
   }
   if (sub === '/estados' && m === 'GET') return json(res, 200, { estados: await DB.estados(u) });
+  if (sub === '/estado' && m === 'POST') {   // el administrador genera el PDF y se lo envía al usuario
+    const b = await cuerpo(req, 6e6);
+    try { const a = await armarEstado('pdf', b.datos); const nom = await guardarEstado(u, a.nombre, a.buf.toString('base64')); return json(res, 200, { archivo: nom, estados: await DB.estados(u) }); }
+    catch (e) { return err(res, 400, 'No se pudo generar el PDF: ' + e.message); }
+  }
+  if (sub === '/estado/vista' && m === 'POST') { const b = await cuerpo(req, 6e6); try { return json(res, 200, { url: guardarDescarga(U, await armarEstado(String(b.formato || 'pdf'), b.datos)) }); } catch (e) { return err(res, 400, e.message); } }
   if (sub === '/estados' && m === 'POST') { const b = await cuerpo(req, 25e6); const nom = await guardarEstado(u, b.nombre, b.base64); return json(res, 200, { archivo: nom, estados: await DB.estados(u) }); }
   if (sub === '/estados/archivo' && m === 'GET') return enviarEstado(res, u, url.searchParams.get('f'), url.searchParams.get('d'));
   if (sub === '/estados/archivo' && m === 'DELETE') {
