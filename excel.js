@@ -99,7 +99,8 @@ async function generar(personas) {
     { h: 'Monto invertido', k: 'm', w: 14, f: MONEDA }, { h: 'Tasa anual %', k: 'rate', w: 10, f: '0.00' }, { h: 'Plazo (días)', k: 'days', w: 9 },
     { h: 'Valor registrado', k: 'val', w: 14, f: MONEDA, nota: 'Opcional: el valor real que reporta la institución. Si lo pones, se usa en lugar de la tasa.' }, { h: 'Fecha del valor', k: 'vd', w: 12, f: FECHA },
     { h: 'Fecha de liquidación', k: 'cl', w: 12, f: FECHA }, { h: 'Retirado', k: 'ret', w: 13, f: MONEDA, calc: 1 }, { h: 'Valor actual', k: 'va', w: 14, f: MONEDA, calc: 1 },
-    { h: 'Ganancia', k: 'g', w: 13, f: MONEDA, calc: 1 }, { h: 'Rendimiento', k: 'rend', w: 11, f: PCT, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+    { h: 'Ganancia', k: 'g', w: 13, f: MONEDA, calc: 1 }, { h: 'Rendimiento', k: 'rend', w: 11, f: PCT, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 },
+    { h: 'Tasa promocional %', k: 'pr', w: 11, f: '0.00', nota: 'Opcional: tasa de temporada. Después de la fecha de abajo se usa la Tasa anual.' }, { h: 'Promoción hasta', k: 'ph', w: 12, f: FECHA }, { h: 'Plazo (meses)', k: 'pmes', w: 9, nota: 'Opcional: si el plazo es en meses, ponlo aquí (el plazo en días se calcula solo).' }
   ], { tab: 'FF0B7A5A' });
   const G = hoja(wb, 'Metas', [
     { h: 'Usuario', k: 'u', w: 14 }, { h: 'Meta', k: 'n', w: 24 }, { h: 'Objetivo', k: 'obj', w: 14, f: MONEDA }, { h: 'Ahorrado', k: 'ah', w: 14, f: MONEDA }, { h: 'Fecha objetivo', k: 'fecha', w: 12, f: FECHA },
@@ -137,10 +138,11 @@ async function generar(personas) {
     });
     for (const x of iv) fila(I, {
       u, n: x.name, t: x.type, inst: x.inst || '', start: aFecha(x.start), m: +x.amount || 0, rate: x.rate === '' || x.rate == null ? null : +x.rate, days: +x.days || null,
-      val: x.value === '' || x.value == null ? null : +x.value, vd: aFecha(x.valueDate), cl: aFecha(x.closed), id: x.id
+      val: x.value === '' || x.value == null ? null : +x.value, vd: aFecha(x.valueDate), cl: aFecha(x.closed), id: x.id,
+      pr: +x.promoRate > 0 ? +x.promoRate : null, ph: +x.promoRate > 0 ? aFecha(x.promoHasta) : null, pmes: x.plazoU === 'meses' && +x.plazo > 0 ? +x.plazo : null
     }, {
       ret: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$J:$J,$B${n},Movimientos!$C:$C,"retiro")`,
-      va: n => `IF(K${n}<>"",0,MAX(0,IF(I${n}<>"",I${n},IF(G${n}>0,F${n}*(1+G${n}/100*MAX(0,MIN(TODAY()-E${n},IF(H${n}>0,H${n},100000)))/365),F${n}))-IF(I${n}<>"",SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$J:$J,$B${n},Movimientos!$C:$C,"retiro",Movimientos!$B:$B,">"&J${n}),L${n})))`,
+      va: n => `IF(K${n}<>"",0,MAX(0,IF(I${n}<>"",I${n},F${n}*(1+(IF(Q${n}>0,Q${n},0)*IF(AND(Q${n}>0,R${n}<>""),MAX(0,MIN(MAX(0,MIN(TODAY()-E${n},IF(H${n}>0,H${n},100000))),R${n}-E${n})),0)+G${n}*(MAX(0,MIN(TODAY()-E${n},IF(H${n}>0,H${n},100000)))-IF(AND(Q${n}>0,R${n}<>""),MAX(0,MIN(MAX(0,MIN(TODAY()-E${n},IF(H${n}>0,H${n},100000))),R${n}-E${n})),0)))/36500))-IF(I${n}<>"",SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$J:$J,$B${n},Movimientos!$C:$C,"retiro",Movimientos!$B:$B,">"&J${n}),L${n})))`,
       g: n => `M${n}+L${n}-F${n}`, rend: n => `IF(F${n}>0,N${n}/F${n},"")`
     });
     for (const g of f.goals || []) fila(G, { u, n: g.name, obj: +g.target || 0, ah: +g.saved || 0, fecha: aFecha(g.date), id: g.id }, {
@@ -245,6 +247,11 @@ async function leer(buffer, actuales) {
     let t = sinAcento(v(3)) || 'otro'; if (!TIPOS_INV.includes(t)) { err('Inversiones', i, `tipo "${txt(v(3))}" no válido (${TIPOS_INV.join(', ')}).`); t = 'otro'; }
     const st = fecha(v(5)); if (!st) err('Inversiones', i, 'falta la fecha de inicio (dd/mm/aaaa).');
     const x = { id: txt(v(16)) || uid(), name, type: t, inst: txt(v(4)), start: st || '', amount: monto('Inversiones', i, v(6), 'el monto', 1), rate: monto('Inversiones', i, v(7), 'la tasa'), days: monto('Inversiones', i, v(8), 'el plazo') };
+    const pmes = monto('Inversiones', i, v(19), 'el plazo en meses');
+    if (pmes > 0 && st) { x.plazoU = 'meses'; x.plazo = pmes; const [yy, mm, dd] = st.split('-').map(Number), a = new Date(Date.UTC(yy, mm - 1, 1)); a.setUTCMonth(a.getUTCMonth() + pmes); const last = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 0)).getUTCDate(); a.setUTCDate(Math.min(dd, last)); x.days = Math.round((a - Date.UTC(yy, mm - 1, dd)) / 864e5); }
+    else { x.plazoU = 'dias'; x.plazo = x.days; }
+    const pr = monto('Inversiones', i, v(17), 'la tasa promocional'), ph = fecha(v(18));
+    if (pr > 0) { if (!ph) err('Inversiones', i, 'pusiste tasa promocional pero falta "Promoción hasta".'); x.promoRate = pr; x.promoHasta = ph || ''; } else { x.promoRate = ''; x.promoHasta = ''; }
     const va = monto('Inversiones', i, v(9), 'el valor registrado'); if (va !== '') { x.value = va; x.valueDate = fecha(v(10)) || st; }
     const cl = fecha(v(11)); if (cl) x.closed = cl; o.finanzas.investments.push(x); });
   filas('Metas', (v, i) => { const o = de('Metas', i, v); if (!o) return; const name = txt(v(2)); if (!name) return err('Metas', i, 'falta el nombre.');
