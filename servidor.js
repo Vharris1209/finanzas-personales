@@ -194,7 +194,7 @@ function cuerpo(req, max) {
 }
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf', '.xml': 'application/xml; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xls': 'application/vnd.ms-excel', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
-  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' };
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.webmanifest': 'application/manifest+json', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' };
 const SUBIBLES = ['.html', '.pdf', '.xml', '.png', '.jpg', '.jpeg', '.webp', '.xlsx', '.xls', '.csv', '.txt', '.docx'];
 function nombreArchivo(n) {
   let s = path.basename(String(n || 'estado')).replace(/[^\wáéíóúñÁÉÍÓÚÑüÜ .()-]/g, '_').replace(/^\.+/, '').slice(0, 120);
@@ -213,6 +213,13 @@ async function enviarEstado(res, u, f, descargar) {
     'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Length': buf.length
   });
   res.end(buf);
+}
+/* guardar finanzas con número de versión: si se editó en otro lado mientras alguien estaba sin internet,
+   se guarda un respaldo de la versión del servidor antes de reemplazarla */
+async function guardarConVersion(u, nueva, baseRev, quien) {
+  const cur = await DB.finanzas(u), rev = (cur && +cur._rev) || 0;
+  if (cur && baseRev != null && +baseRev !== rev) await DB.guardarRespaldo({ fecha: new Date().toISOString(), motivo: 'cambios hechos sin internet por ' + quien + ' reemplazaron una versión más nueva', usuario: u, servidor: cur });
+  nueva._rev = rev + 1; await DB.guardarFinanzas(u, nueva); return nueva._rev;
 }
 /* descargas: el sitio pide el archivo, el servidor lo arma y da un enlace directo (funciona en celulares) */
 const DESCARGAS = new Map();
@@ -329,7 +336,7 @@ async function rutas(req, res, url) {
   if (m === 'GET' && p === '/api/yo') return json(res, 200, { yo: publico(yo.p) });
   if (m === 'POST' && p === '/api/logout') { await DB.borrarSesion(yo.t); return json(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0' + segura(req) }); }
   if (m === 'GET' && p === '/api/finanzas') return json(res, 200, { finanzas: await DB.finanzas(U) });
-  if (m === 'PUT' && p === '/api/finanzas') { const b = await cuerpo(req, 8e6); if (!b.finanzas || !Array.isArray(b.finanzas.tx)) return err(res, 400, 'Datos inválidos'); await DB.guardarFinanzas(U, b.finanzas); return json(res, 200, { ok: true }); }
+  if (m === 'PUT' && p === '/api/finanzas') { const b = await cuerpo(req, 8e6); if (!b.finanzas || !Array.isArray(b.finanzas.tx)) return err(res, 400, 'Datos inválidos'); return json(res, 200, { ok: true, rev: await guardarConVersion(U, b.finanzas, b.baseRev, U) }); }
   if (m === 'POST' && p === '/api/contrasena') {
     const b = await cuerpo(req, 1e5);
     if (!verificar(b.actual, yo.p.pw)) return err(res, 401, 'Tu contraseña actual no es correcta.');
@@ -393,7 +400,7 @@ async function rutas(req, res, url) {
       const per = await DB.perfil(u); if (!per) continue;
       per.nombre = c.perfil.nombre.slice(0, 80); per.correo = c.perfil.correo.slice(0, 120);
       if (u !== U && per.activo !== c.perfil.activo) { per.activo = c.perfil.activo; if (!per.activo) await DB.borrarSesionesDe(u); }
-      await DB.guardarPerfil(per); await DB.guardarFinanzas(u, c.finanzas); n++; movs += c.finanzas.tx.length;
+      await DB.guardarPerfil(per); c.finanzas._rev = (((await DB.finanzas(u)) || {})._rev || 0) + 1; await DB.guardarFinanzas(u, c.finanzas); n++; movs += c.finanzas.tx.length;
     }
     return json(res, 200, { ok: true, usuarios: n, movimientos: movs, avisos: r.avisos });
   }
@@ -416,7 +423,7 @@ async function rutas(req, res, url) {
     return json(res, 200, { perfil: publico(per) });
   }
   if (sub === '' && m === 'DELETE') { if (u === U) return err(res, 400, 'No puedes eliminar tu propia cuenta.'); await DB.borrarSesionesDe(u); await DB.eliminar(u); return json(res, 200, { ok: true }); }
-  if (sub === '/finanzas' && m === 'PUT') { const b = await cuerpo(req, 8e6); if (!b.finanzas || !Array.isArray(b.finanzas.tx)) return err(res, 400, 'Datos inválidos'); await DB.guardarFinanzas(u, b.finanzas); return json(res, 200, { ok: true }); }
+  if (sub === '/finanzas' && m === 'PUT') { const b = await cuerpo(req, 8e6); if (!b.finanzas || !Array.isArray(b.finanzas.tx)) return err(res, 400, 'Datos inválidos'); return json(res, 200, { ok: true, rev: await guardarConVersion(u, b.finanzas, b.baseRev, U) }); }
   if (sub === '/contrasena' && m === 'POST') {
     if (per.rol === 'admin') return err(res, 403, 'La contraseña del administrador no se cambia desde aquí.');
     const nueva = tempPass(); per.pw = cifrar(nueva); per.debeCambiar = true; await DB.guardarPerfil(per); await DB.borrarSesionesDe(u);

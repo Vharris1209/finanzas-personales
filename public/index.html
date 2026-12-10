@@ -2,6 +2,13 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finanzas personales</title>
 <meta name="theme-color" content="#06222e">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Finanzas">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -133,7 +140,7 @@ button,input,select,textarea{font:inherit;color:inherit}button:disabled{opacity:
 .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
 .bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink);border-radius:6px}.bar i.over{background:var(--pk)}.bar i.in{background:var(--in)}
 .demo,.tban{font-size:14px;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;text-align:center}
-.demo{background:var(--pk);color:#fff}.tban{background:#ffd23f;color:#06222e}
+.demo{background:var(--pk);color:#fff}.offb{background:#ffd23f;color:#06222e;font-size:14px;padding:10px max(4vw,16px);text-align:center;font-weight:500}.instb{background:var(--card);border-bottom:1px solid var(--line);font-size:14px;padding:10px max(4vw,16px);display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;text-align:center}.instb button{min-height:36px;border-radius:8px;border:0;padding:0 14px;font-weight:600;cursor:pointer;background:var(--pk);color:#fff}.instb button[data-act=inst-x]{background:none;color:var(--mut);padding:0 8px}.tban{background:#ffd23f;color:#06222e}
 .demo button,.tban button{background:#fff;color:#06222e;border:0;border-radius:8px;min-height:36px;padding:0 12px;font-weight:600;cursor:pointer}.tban button{background:#06222e;color:#fff}
 .view{display:none}.view.on{display:block}
 .envio{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:14px;margin:12px 0;background:var(--bg)}.fmts{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.fmts legend{font-size:14px;font-weight:500;margin-bottom:6px}.fmt{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;min-height:56px}.fmt input{width:20px;height:20px;accent-color:var(--pk)}.fmt b{display:block}.fmt small{color:var(--mut);font-size:12px}.fmt:has(input:checked){border-color:var(--pk);box-shadow:0 0 0 1px var(--pk)}.chip.fmt-pdf{border-color:var(--pk);color:var(--pkt)}
@@ -155,6 +162,8 @@ button,input,select,textarea{font:inherit;color:inherit}button:disabled{opacity:
  <nav class="tabs scroll" id="tabs"><a href="#resumen">Resumen</a><a href="#movimientos">Movimientos</a><a href="#creditos">Créditos</a><a href="#prestados">Préstamos a otros</a><a href="#presupuestos">Presupuestos</a><a href="#inversiones">Inversiones</a><a href="#metas">Metas</a><a href="#estados">Estados de cuenta</a><a href="#datos">Datos</a><a href="#cuenta">Mi cuenta</a><a href="#admin" id="tab-admin" hidden>Administración</a></nav>
 </div></header>
 <div class="tban" id="tbanner" hidden><span>Estás viendo y editando las finanzas de <b id="tbname"></b>. Los cambios se guardan en su cuenta.</span><button data-act="mis-fin" data-to="#admin">Volver al panel</button><button data-act="mis-fin" data-to="#resumen" style="background:#fff;color:#06222e">Ir a mis finanzas</button></div>
+<div class="offb" id="offban" hidden><span></span></div>
+<div class="instb" id="instban" hidden><span></span><button data-act="inst-go">Instalar</button><button data-act="inst-x" aria-label="Cerrar">✕</button></div>
 <div class="demo" id="demo" hidden><span>Estás viendo datos de ejemplo.</span><button data-act="reset-clean">Borrarlos y empezar con mis datos</button></div>
 <style>
 .hero h1{font-size:clamp(28px,4.4vw,46px);font-weight:700;max-width:22ch}
@@ -514,7 +523,7 @@ function excelBox(){const s=adm.sis||{};return `<div class="panel" style="margin
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act=xl-up]');if(!b)return;const f=$('#xl-file')?.files?.[0];if(!f){toast('Primero elige el archivo de Excel');return}
  b.disabled=true;b.textContent='Subiendo…';
  try{const d=await api('POST','/api/admin/excel',{base64:await fileB64(f)});adm.xlmsg=`<div class="msg ok" style="margin-top:12px">Listo: se actualizaron ${d.usuarios} persona${d.usuarios===1?'':'s'} (${d.movimientos} movimientos).</div>${(d.avisos||[]).length?`<ul class="small mut">${d.avisos.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:''}`;
-  if(!ctx.target){try{const ff=(await api('GET','/api/finanzas')).finanzas;if(ff&&ff.accounts)S=norm(ff)}catch(_){}}adm.list=null;adm.sel=null;vAdmin();toast('Cambios del Excel aplicados')}
+  if(!ctx.target){try{const ff=(await api('GET','/api/finanzas')).finanzas;if(ff&&ff.accounts){S=norm(ff);baseRev=ff._rev||0}}catch(_){}}adm.list=null;adm.sel=null;vAdmin();toast('Cambios del Excel aplicados')}
  catch(er){const d=er.data||{};adm.xlmsg=`<div class="msg err" style="margin-top:12px">${esc(er.message)}</div>${(d.errores||[]).length?`<ul class="small" style="color:var(--pkt)">${d.errores.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:''}`;vAdmin()}});
 function linkBox(){const s=adm.sis||{};if(s.nube)return '';if(s.link)return `<div class="panel linkbox"><h2>Link para compartir</h2><p style="margin:6px 0 10px">Cualquier persona del municipio puede entrar con este link, desde su celular o computadora:</p><a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.link)}</a><div class="row" style="justify-content:flex-start;margin-top:12px"><button class="btn" style="color:#06222e" data-act="copy-link">Copiar link</button></div><p class="small" style="opacity:.8;margin:10px 0 0">Funciona mientras esta computadora esté encendida con la ventana negra abierta. El link cambia cada vez que reinicias; también queda guardado en el archivo "LINK PARA COMPARTIR.txt".</p></div>`;
  if(s.compartiendo)return `<div class="panel linkbox"><h2>Preparando el link para compartir…</h2><p class="small" style="opacity:.85">${s.estadoTunel==='descargando'?'Descargando la herramienta (solo la primera vez).':s.estadoTunel==='error'?'No se pudo crear el link. Revisa tu conexión a internet y vuelve a abrir INICIAR Y COMPARTIR.bat.':'Conectando…'} Pulsa "Actualizar" en unos segundos.</p></div>`;
@@ -736,18 +745,52 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-dl]');if(!
  const f=b.dataset.dl;if(b.dataset.adm){const d=adm.sel,m=$('#ae-mes').value;if(!m){toast('Elige un mes');return}descargarEstado(b,f,estBase(d.perfil.usuario).replace(/\/estados$/,'/estado/vista'),estadoData(d.finanzas,m,d.perfil));return}
  const m=$('#est-mes').value||month;descargarEstado(b,f,'/api/estado/descarga',estadoData(S,m,ctx.target?{nombre:ctx.targetName,usuario:ctx.target}:ctx.yo))});
 
-/* ---------- servidor ---------- */
+/* ---------- servidor y modo sin internet ---------- */
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const kFin=u=>'fp_fin_'+u,kPend=u=>'fp_pend_'+u;
+let sinRed=false,retryT=0,baseRev=null,tgRev=null;
 async function api(m,url,body){const o={method:m,credentials:'same-origin',headers:{}};if(body!==undefined){o.headers['Content-Type']='application/json';o.body=typeof body==='string'?body:JSON.stringify(body)}
- let r;try{r=await fetch(url,o)}catch(e){throw new Error('No hay conexión con el servidor. Revisa que esté encendido.')}
+ let r;try{r=await fetch(url,o)}catch(e){const er=new Error('Sin conexión a internet. Inténtalo cuando vuelva la señal.');er.offline=true;throw er}
  let d={};try{d=await r.json()}catch(e){}
- if(r.status===401&&ctx.yo&&!/login|contrasena|perfil|olvide|logout/.test(url)){ctx.yo=null;S=null;ro.disconnect();showAuth('login');authMsg('Tu sesión terminó. Vuelve a entrar.')}
+ if(r.status===401&&ctx.yo&&!/login|contrasena|perfil|olvide|logout/.test(url)){ctx.yo=null;S=null;ro.disconnect();showAuth('login');authMsg('Tu sesión terminó. Vuelve a entrar; tus cambios guardados en este teléfono se subirán después.')}
  if(!r.ok){const er=new Error(d.error||'Error '+r.status);er.data=d;throw er}return d}
 const finUrl=tg=>tg?'/api/admin/usuarios/'+encodeURIComponent(tg)+'/finanzas':'/api/finanzas';
-function save(){pend={tg:ctx.target,data:JSON.stringify(S)};clearTimeout(saveT);setSt('Guardando…',true);saveT=setTimeout(flush,600)}
+function avisoRed(){const b=$('#offban');if(!b)return;const lp=ctx.yo&&LS.get(kPend(ctx.yo.usuario));b.hidden=!sinRed;
+ b.querySelector('span').textContent=lp?'Sin internet. Tus cambios están guardados en este teléfono y se subirán solos cuando vuelva la conexión.':'Sin internet. Puedes seguir registrando; se guardará en este teléfono y se subirá cuando vuelva la conexión.';
+ if(ctx.yo)$('#tab-admin').hidden=ctx.yo.rol!=='admin'||sinRed}
+function programarReintento(){clearTimeout(retryT);retryT=setTimeout(reconectar,20000)}
+async function reconectar(){if(!ctx.yo)return;
+ if(!pend){const lp=LS.get(kPend(ctx.yo.usuario));if(lp)pend={tg:null,data:lp.data}}
+ if(pend){await flush();return}
+ try{await api('GET','/api/yo');if(sinRed){sinRed=false;avisoRed();setSt('Guardado',true)}}catch(e){if(e.offline)programarReintento()}}
+addEventListener('online',()=>setTimeout(reconectar,800));
+addEventListener('offline',()=>{sinRed=true;avisoRed();setSt('Sin internet',false)});
+function save(){const tg=ctx.target;pend={tg,data:JSON.stringify(S)};
+ if(!tg&&ctx.yo)LS.set(kPend(ctx.yo.usuario),{data:pend.data,baseRev,ts:Date.now()});
+ clearTimeout(saveT);setSt(sinRed?'Sin internet · guardado en este teléfono':'Guardando…',!sinRed);saveT=setTimeout(flush,sinRed?100:600)}
 async function flush(){clearTimeout(saveT);if(!pend)return;const p=pend;pend=null;
- try{await api('PUT',finUrl(p.tg),'{"finanzas":'+p.data+'}');if(!pend)setSt('Guardado',true);if(p.tg&&adm.list){const x=adm.list.find(x=>x.perfil.usuario===p.tg);if(x)x.finanzas=JSON.parse(p.data)}}
- catch(e){setSt('No se guardó',false);toast('No se pudo guardar: '+e.message)}}
-addEventListener('pagehide',()=>{if(pend)try{fetch(finUrl(pend.tg),{method:'PUT',keepalive:true,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{"finanzas":'+pend.data+'}'})}catch(e){}});
+ try{const r=await api('PUT',finUrl(p.tg),'{"baseRev":'+JSON.stringify(p.tg?tgRev:baseRev)+',"finanzas":'+p.data+'}');
+  if(p.tg)tgRev=r.rev;
+  else if(ctx.yo){baseRev=r.rev;if(S&&!ctx.target)S._rev=r.rev;const lp=LS.get(kPend(ctx.yo.usuario));if(lp&&lp.data===p.data)LS.del(kPend(ctx.yo.usuario));const fd=JSON.parse(p.data);fd._rev=r.rev;LS.set(kFin(ctx.yo.usuario),{data:fd,rev:r.rev})}
+  if(sinRed){sinRed=false;avisoRed();toast('Volvió la conexión: tus cambios ya se subieron al servidor')}
+  if(!pend)setSt('Guardado',true);if(p.tg&&adm.list){const x=adm.list.find(x=>x.perfil.usuario===p.tg);if(x)x.finanzas=JSON.parse(p.data)}}
+ catch(e){if(!pend)pend=p;
+  if(e.offline){if(!p.tg){sinRed=true;avisoRed();setSt('Sin internet · guardado en este teléfono',false);programarReintento()}else{setSt('Sin internet: no se guardó',false);toast('Para cambiar las finanzas de otro usuario necesitas internet')}}
+  else{pend=null;setSt('No se guardó',false);toast('No se pudo guardar: '+e.message)}}}
+addEventListener('pagehide',()=>{if(pend&&!sinRed)try{fetch(finUrl(pend.tg),{method:'PUT',keepalive:true,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{"baseRev":'+JSON.stringify(pend.tg?tgRev:baseRev)+',"finanzas":'+pend.data+'}'})}catch(e){}});
+/* instalar como app */
+let instEv=null;
+const instalada=()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}};
+const esIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;pintarInstalar()});
+addEventListener('appinstalled',()=>{instEv=null;pintarInstalar();toast('¡Listo! Ya tienes Finanzas como app')});
+function pintarInstalar(){const b=$('#instban');if(!b)return;const ver=!!ctx.yo&&!instalada()&&!LS.get('fp_inst_x')&&(instEv||esIOS);b.hidden=!ver;if(!ver)return;
+ b.querySelector('span').textContent=instEv?'Instala Finanzas como app: se abre desde tu pantalla de inicio y funciona sin internet.':'Para tenerla como app: toca Compartir (el cuadro con la flecha) y luego "Agregar a inicio". Funciona sin internet.';
+ b.querySelector('[data-act=inst-go]').hidden=!instEv}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act=inst-go],[data-act=inst-x]');if(!b)return;
+ if(b.dataset.act==='inst-x'){LS.set('fp_inst_x',1);pintarInstalar();return}
+ if(instEv){instEv.prompt();try{await instEv.userChoice}catch(_){}instEv=null;pintarInstalar()}});
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 function commit(msg,undo){if(undo)undoSnap=undo;save();render();if(msg)toast(msg,!!undo)}
 const snap=()=>JSON.stringify(S);
 function toast(m,u){const t=$('#toast');t.innerHTML=`<div class="toast"><span>${esc(m)}</span>${u?'<button data-act="undo">Deshacer</button>':''}</div>`;clearTimeout(t._t);t._t=setTimeout(()=>t.innerHTML='',5000)}
@@ -826,10 +869,17 @@ function show2fa(d){tk2fa=d.ticket;authMode('2fa');const conf=d.paso==='configur
   if(window.QRCode)dib();else{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=dib;s.onerror=()=>box.textContent='No se pudo cargar el QR: usa la clave.';document.head.appendChild(s)}}
  $('#t-c').focus()}
 function showAuth(m){$('#app').hidden=true;$('#auth').hidden=false;$('#modal').innerHTML='';authMode(m||'login')}
-async function startApp(yo){ctx.yo=yo;ctx.target=null;if(yo.debeCambiar){showAuth('cambio');return}
+async function startApp(yo,offline){ctx.yo=yo;ctx.target=null;LS.set('fp_yo',yo);if(yo.debeCambiar&&!offline){showAuth('cambio');return}
  $('#auth').hidden=true;$('#app').hidden=false;$('#uname').textContent=yo.nombre;$('#tab-admin').hidden=yo.rol!=='admin';
- setSt('Cargando…',false);let f=null;try{f=(await api('GET','/api/finanzas')).finanzas}catch(e){}
- S=f&&f.accounts?norm(f):blank();misEst=null;adm.list=null;adm.sel=null;adm.temp=null;undoSnap=null;setSt('Guardado',true);render()}
+ setSt('Cargando…',false);let f=null;if(!offline){try{f=(await api('GET','/api/finanzas')).finanzas}catch(e){if(e.offline)offline=true}}
+ const lp=LS.get(kPend(yo.usuario)),lf=LS.get(kFin(yo.usuario));sinRed=!!offline;
+ if(lp&&lp.data){S=norm(JSON.parse(lp.data));baseRev=lp.baseRev??null;pend={tg:null,data:lp.data}}
+ else if(f&&f.accounts){S=norm(f);baseRev=f._rev||0;LS.set(kFin(yo.usuario),{data:f,rev:baseRev})}
+ else if(lf&&lf.data){S=norm(lf.data);baseRev=lf.rev??null}
+ else S=blank();
+ misEst=null;adm.list=null;adm.sel=null;adm.temp=null;undoSnap=null;avisoRed();pintarInstalar();
+ setSt(sinRed?(lp?'Sin internet · guardado en este teléfono':'Sin internet'):'Guardado',!sinRed);render();
+ if(pend&&!sinRed){await flush();if(!pend)toast('Se subieron los cambios que hiciste sin internet')}else if(sinRed)programarReintento()}
 
 document.addEventListener('submit',async e=>{const f=e.target;if(!f.id||f.id==='frm')return;e.preventDefault();
  const v=id=>($('#'+id)?.value||'').trim(),pw=id=>$('#'+id)?.value||'',same=(a,b)=>{if(pw(a)!==pw(b))throw new Error('Las contraseñas no coinciden.')};
@@ -855,7 +905,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  case 'auth-login':authMode('login');break;case 'auth-adm':authMode('adm');break;case 'auth-reg':authMode('reg');break;
  case 'auth-olv':{const u=v0('l-u');authMode('olv');$('#f-o1').hidden=false;$('#f-o2').hidden=true;$('#f-o3').hidden=true;$('#o-u').value=u;$('#o-u').focus();break}
  case 'olv-sol':$('#f-o1').hidden=true;$('#f-o2').hidden=true;$('#f-o3').hidden=false;$('#o-msg').focus();break;
- case 'logout':await flush();try{await api('POST','/api/logout')}catch(e){}ctx.yo=null;ctx.target=null;S=null;ro.disconnect();history.replaceState(null,'',location.pathname);showAuth('login');break;
+ case 'logout':{if(sinRed||(ctx.yo&&LS.get(kPend(ctx.yo.usuario)))){await flush();if(sinRed||(ctx.yo&&LS.get(kPend(ctx.yo.usuario)))){toast('Tienes cambios sin subir. Conéctate a internet antes de cerrar sesión para no perderlos.');break}}}await flush();try{await api('POST','/api/logout')}catch(e){}if(ctx.yo){LS.del(kFin(ctx.yo.usuario));LS.del(kPend(ctx.yo.usuario))}LS.del('fp_yo');ctx.yo=null;ctx.target=null;S=null;ro.disconnect();history.replaceState(null,'',location.pathname);showAuth('login');break;
  case 'ver-estado':abrirHTML(estadoHTML(S,$('#est-mes').value||month,ctx.target?{nombre:ctx.targetName,usuario:ctx.target}:ctx.yo));break;
  case 'est-reload':misEst=null;vEstados();break;
  case 'adm-reload':adm.list=null;adm.sel=null;vAdmin();break;
@@ -863,8 +913,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  case 'adm-back':adm.sel=null;adm.temp=null;adm.delAsk=false;vAdmin();break;
  case 'adm-fin':{await flush();const u=b.dataset.u,d=await api('GET','/api/admin/usuarios/'+encodeURIComponent(u));
   if(u===ctx.yo.usuario)ctx.target=null;else{ctx.target=u;ctx.targetName=d.perfil.nombre}
-  S=d.finanzas&&d.finanzas.accounts?norm(d.finanzas):blank();undoSnap=null;month=today().slice(0,7);location.hash='#resumen';render();scrollTo(0,0);break}
- case 'mis-fin':{await flush();ctx.target=null;let f=null;try{f=(await api('GET','/api/finanzas')).finanzas}catch(e){}S=f&&f.accounts?norm(f):blank();undoSnap=null;adm.list=null;if(adm.sel){try{adm.sel=await api('GET','/api/admin/usuarios/'+encodeURIComponent(adm.sel.perfil.usuario))}catch(e){adm.sel=null}}location.hash=b.dataset.to||'#resumen';render();break}
+  tgRev=(d.finanzas&&d.finanzas._rev)||0;S=d.finanzas&&d.finanzas.accounts?norm(d.finanzas):blank();undoSnap=null;month=today().slice(0,7);location.hash='#resumen';render();scrollTo(0,0);break}
+ case 'mis-fin':{await flush();ctx.target=null;let f=null;try{f=(await api('GET','/api/finanzas')).finanzas}catch(e){}S=f&&f.accounts?norm(f):blank();baseRev=(f&&f._rev)||0;undoSnap=null;adm.list=null;if(adm.sel){try{adm.sel=await api('GET','/api/admin/usuarios/'+encodeURIComponent(adm.sel.perfil.usuario))}catch(e){adm.sel=null}}location.hash=b.dataset.to||'#resumen';render();break}
  case 'adm-temp':{const u=b.dataset.u,d=await api('POST','/api/admin/usuarios/'+encodeURIComponent(u)+'/contrasena',{}),x=adm.list.find(x=>x.perfil.usuario===u);
   adm.temp={u,nombre:x?x.perfil.nombre:u,pass:d.temporal};if(x)x.perfil.debeCambiar=true;
   if(b.dataset.sol){await api('POST','/api/admin/solicitudes/'+b.dataset.sol);const s=adm.sol.find(s=>s.id===b.dataset.sol);if(s)s.atendida=true}vAdmin();scrollTo(0,0);break}
@@ -888,8 +938,8 @@ document.addEventListener('input',e=>{if(e.target.id==='adm-q'){adm.q=e.target.v
 document.addEventListener('change',e=>{if(e.target.name==='ae-fmt')adm.fmts=[...document.querySelectorAll('[name=ae-fmt]:checked')].map(x=>x.value)});
 
 for(const id of ['r-q'])$('#'+id).innerHTML=PREG.map(q=>`<option>${esc(q)}</option>`).join('');
-(async()=>{try{const d=await api('GET','/api/yo');await startApp(d.yo)}catch(e){let first=false;try{const s=await api('GET','/api/sistema');first=!s.hayAdmin&&s.local}catch(_){}
- showAuth('login');}})();
+(async()=>{try{const d=await api('GET','/api/yo');await startApp(d.yo)}catch(e){const y=LS.get('fp_yo');if(e.offline&&y){await startApp(y,true);return}
+ showAuth('login');if(e.offline)authMsg('Sin conexión a internet. Para entrar la primera vez necesitas internet.')}})();
 }
 </script>
 </body></html>
