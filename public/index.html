@@ -269,7 +269,7 @@ function totals(d){d=d||today();const cash=S.accounts.reduce((s,a)=>s+accBal(a.i
 function monthSum(m){let inc=0,exp=0,pay=0;const cats={};for(const t of S.tx){if(t.date.slice(0,7)!==m)continue;if(t.type==='ingreso')inc+=t.amount;if(t.type==='gasto'){exp+=t.amount;cats[t.cat]=(cats[t.cat]||0)+t.amount}if(t.type==='pago')pay+=t.amount}return {inc,exp,pay,cats}}
 const accName=id=>{if(!id)return '';if(id.startsWith('cr:')){const c=S.credits.find(c=>'cr:'+c.id===id);return c?c.name:'Tarjeta borrada'}return S.accounts.find(a=>a.id===id)?.name||'Cuenta borrada'};
 function nextDay(day){const t=today();let m=t.slice(0,7);for(let k=0;k<2;k++){const last=+mEnd(m).slice(8),d=m+'-'+pad(Math.min(day,last));if(d>=t)return d;m=mAdd(m,1)}return t}
-function upcoming(){const out=[];for(const c of S.credits){if(c.kind==='tarjeta'){const b=cardBal(c);if(b>0.5)out.push({d:nextDay(+c.payDay||1),n:c.name,a:Math.max(b*(c.minPct||5)/100,Math.min(b,200)),x:'mínimo'})}else{const L=loanInfo(c);if(L.bal>0.5)out.push({d:nextDay(+c.start.slice(8)),n:c.name,a:Math.min(L.p,L.bal*(1+c.rate/1200)),x:'mensualidad'})}}for(const l of S.lent||[]){const p=lentPend(l);if(l.vence&&p>=0.5)out.push({d:l.vence,n:'Te paga '+l.persona,a:p,x:l.vence<today()?'cobro vencido':'cobro'})}return out.sort((a,b)=>a.d<b.d?-1:1)}
+function upcoming(){const out=[];for(const c of S.credits){if(c.kind==='tarjeta'){const b=cardBal(c);if(b>0.5)out.push({d:nextDay(+c.payDay||1),n:c.name,a:Math.max(b*(c.minPct||5)/100,Math.min(b,200)),x:'mínimo'})}else{const L=loanInfo(c);if(L.bal>0.5)out.push({d:nextDay(+c.start.slice(8)),n:c.name,a:Math.min(L.p,L.bal*(1+c.rate/1200)),x:'mensualidad'})}}for(const l of S.lent||[]){if(l.closed&&l.closed<=today())continue;const pr=lentProximo(l);if(pr)out.push({d:pr.d,n:'Te paga '+l.persona,a:pr.a,x:pr.d<today()?'cobro atrasado':'cobro'})}return out.sort((a,b)=>a.d<b.d?-1:1)}
 
 /* ---------- gráficas ---------- */
 let ro=new ResizeObserver(es=>es.forEach(e=>e.target._d&&e.target._d(e.target)));
@@ -423,7 +423,7 @@ function estadoHTML(d,mes,per){return withS(d&&d.accounts?norm(d):blank(),()=>{c
  <div class="top"><div><h1>Estado de cuenta</h1><p style="margin:4px 0 0"><b>${esc(per.nombre)}</b> · @${esc(per.usuario)}<br>Periodo: del 1 al ${+fin.slice(8)} de ${esc(mName(mes))}</p></div><button onclick="print()">Imprimir o guardar PDF</button></div>
  <div class="k"><div><small>Ingresos</small><b>${fmt(ms.inc)}</b></div><div><small>Gastos</small><b>${fmt(ms.exp)}</b></div><div><small>Pagos a créditos</small><b>${fmt(ms.pay)}</b></div><div><small>Dinero en cuentas al cierre</small><b>${fmt(tot.cash)}</b></div><div><small>Inversiones al cierre</small><b>${fmt(tot.inv)}</b></div><div><small>Te deben al cierre</small><b>${fmt(tot.lent)}</b></div><div><small>Deuda al cierre</small><b>${fmt(tot.debt)}</b></div><div><small>Patrimonio neto</small><b>${fmt(tot.nw)}</b></div></div>
  <h2>Cuentas</h2>${acc?`<table><tr><th>Cuenta</th><th class="r">Saldo inicial</th><th class="r">Saldo final</th><th class="r">Cambio</th></tr>${acc}</table>`:'<p>Sin cuentas.</p>'}
- <h2>Préstamos a otros</h2>${S.lent.filter(l=>l.fecha<=fin).length?`<table><tr><th>Persona</th><th>Interés</th><th class="r">Prestado</th><th class="r">Te ha pagado</th><th class="r">Pendiente</th></tr>${S.lent.filter(l=>l.fecha<=fin).map(l=>`<tr><td>${esc(l.persona)}</td><td>${esc(lentIntTxt(l))}</td><td class="r">${fmt(l.monto)}</td><td class="r">${fmt(lentCobrado(l,fin))}</td><td class="r">${fmt(lentPend(l,fin))}</td></tr>`).join('')}</table>`:'<p>Sin préstamos a otros.</p>'}
+ <h2>Préstamos a otros</h2>${S.lent.filter(l=>l.fecha<=fin).length?`<table><tr><th>Persona</th><th>Interés</th><th class="r">Moratorios</th><th class="r">Prestado</th><th class="r">Te ha pagado</th><th class="r">Pendiente</th></tr>${S.lent.filter(l=>l.fecha<=fin).map(l=>`<tr><td>${esc(l.persona)}</td><td>${esc(lentIntTxt(l))}</td><td class="r">${fmt(lentSim(l,fin).mora)}</td><td class="r">${fmt(l.monto)}</td><td class="r">${fmt(lentCobrado(l,fin))}</td><td class="r">${fmt(lentPend(l,fin))}</td></tr>`).join('')}</table>`:'<p>Sin préstamos a otros.</p>'}
  <h2>Inversiones</h2>${iv?`<table><tr><th>Inversión</th><th>Tipo</th><th class="r">Invertido</th><th class="r">Valor al cierre</th></tr>${iv}</table>`:'<p>Sin inversiones.</p>'}
  <h2>Créditos</h2>${cr?`<table><tr><th>Crédito</th><th>Tipo</th><th class="r">Saldo al inicio</th><th class="r">Saldo al cierre</th></tr>${cr}</table>`:'<p>Sin créditos.</p>'}
  <h2>Gastos por categoría</h2>${cats?`<table><tr><th>Categoría</th><th class="r">Monto</th><th class="r">% del gasto</th></tr>${cats}</table>`:'<p>Sin gastos en el periodo.</p>'}
@@ -517,62 +517,125 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act=copy-l
 /* ---------- préstamos a otros (dinero que te deben) ---------- */
 const REL={familiar:'Familiar',amigo:'Amigo o amiga',pareja:'Pareja',companero:'Compañero de trabajo o escuela',otro:'Otra persona'};
 const INT_T={ninguno:'Sin interés',porcentaje:'Con interés (porcentaje)',fijo:'Con interés (cantidad fija)'};
+const FREQ={semanal:'Cada semana',quincenal:'Cada quincena',mensual:'Cada mes'};
+const APLICA={mora:'Intereses moratorios',ord:'Interés ordinario',cap:'Capital (lo prestado)'};
 const lentName=l=>l.nombre||l.persona;
-function lentDias(l,d){if(d<l.fecha)return 0;const fin=l.vence?l.vence:(l.closed&&l.closed<d?l.closed:d);return Math.max(0,daysBetween(l.fecha,fin))}
+function cuotas(l){if(l.forma!=='parcialidades'||!(+l.numPagos>0)||!l.primerPago)return [];const n=Math.min(360,Math.round(+l.numPagos)),out=[];
+ for(let k=0;k<n;k++)out.push(l.frecuencia==='semanal'?addDays(l.primerPago,7*k):l.frecuencia==='quincenal'?addDays(l.primerPago,15*k):addMonths(l.primerPago,k));return out}
+const lentVence=l=>{const c=cuotas(l);return c.length?c[c.length-1]:(l.vence||'')};
+function lentDias(l,d){if(d<l.fecha)return 0;const v=lentVence(l),fin=v?v:(l.closed&&l.closed<d?l.closed:d);return Math.max(0,daysBetween(l.fecha,fin))}
+/* interés ordinario: el que acordaron */
 function lentInteres(l,d){d=d||today();if(d<l.fecha)return 0;if(l.interes==='fijo')return +l.fijo||0;if(l.interes==='porcentaje'){const n=lentDias(l,d);return (+l.monto||0)*(+l.tasa||0)/100*(l.periodo==='anual'?n/365:n/30.4375)}return 0}
 const lentCobrado=(l,d)=>(S.tx||[]).filter(t=>t.type==='cobro'&&t.lent===l.id&&t.date<=(d||today())).reduce((s,t)=>s+t.amount,0);
-const lentTotal=(l,d)=>(+l.monto||0)+lentInteres(l,d);
-function lentPend(l,d){d=d||today();if(d<l.fecha)return 0;if(l.closed&&d>=l.closed)return 0;return Math.max(0,lentTotal(l,d)-lentCobrado(l,d))}
-function lentEstado(l){const t=today(),p=lentPend(l,t);if(l.closed&&t>=l.closed)return l.motivo==='incobrable'?['No se cobró','amt-out']:['Perdonado',''];if(p<0.5)return ['Pagado','amt-in'];if(l.vence&&l.vence<t)return ['Vencido','amt-out'];return ['Pendiente','']}
-function lentIntTxt(l){if(l.interes==='fijo')return 'Interés fijo de '+fmt(l.fijo);if(l.interes==='porcentaje')return (+l.tasa||0)+'% '+(l.periodo==='anual'?'anual':'mensual');return 'Sin interés'}
+const lentDesc=(l,d)=>(l.descuentos||[]).filter(x=>x.fecha<=(d||today())).reduce((s,x)=>s+(+x.monto||0),0);
+/* Recorre el préstamo día por día: los moratorios corren sobre lo vencido y no pagado;
+   cada abono se aplica primero a moratorios, luego a interés ordinario y al final al capital. */
+const _simC=new Map();
+function lentSim(l,dEnd){dEnd=dEnd||today();
+ const key=l.id+'|'+dEnd+'|'+JSON.stringify(l)+'|'+(S.tx||[]).filter(t=>t.lent===l.id).map(t=>t.id+t.date+t.amount).join();
+ if(_simC.has(key))return _simC.get(key);
+ const fin=l.closed&&l.closed<dEnd?l.closed:dEnd,ord=d=>lentInteres(l,d),cap=+l.monto||0;
+ const ev=[...(S.tx||[]).filter(t=>t.type==='cobro'&&t.lent===l.id&&t.date<=fin).map(t=>({d:t.date,tipo:'pago',m:+t.amount,id:t.id})),
+  ...(l.descuentos||[]).filter(x=>x.fecha<=fin).map(x=>({d:x.fecha,tipo:'desc',m:+x.monto,a:x.aplica,id:x.id}))].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.tipo==='desc'?-1:1);
+ let mora=0,moraP=0,ordP=0,capP=0,favor=0,i=0;const det={};
+ const aplicar=(e,day)=>{let m=e.m;const r={mora:0,ord:0,cap:0,sobra:0};const take=(k,max)=>{const x=Math.max(0,Math.min(m,max));m-=x;r[k]+=x;return x};
+  if(e.tipo==='desc'&&e.a){if(e.a==='mora')moraP+=take('mora',mora-moraP);else if(e.a==='ord')ordP+=take('ord',ord(day)-ordP);else capP+=take('cap',cap-capP)}
+  else{moraP+=take('mora',mora-moraP);ordP+=take('ord',ord(day)-ordP);capP+=take('cap',cap-capP)}
+  if(m>0.005){r.sobra=m;if(e.tipo==='pago')favor+=m}det[e.id]=r};
+ const rate=+l.tasaMora||0,per=l.periodoMora==='anual'?365:30.4375,gr=Math.max(0,+l.gracia||0),cs=cuotas(l),v=lentVence(l);
+ if(rate>0&&(cs.length||v)){const total=cap+ord(v||fin),limites=(cs.length?cs:[v]).map(f=>addDays(f,gr)),cuota=total/limites.length;
+  let day=addDays(limites[0],1);while(i<ev.length&&ev[i].d<day){aplicar(ev[i],ev[i].d);i++}
+  let guard=0;while(day<=fin&&guard++<20000){while(i<ev.length&&ev[i].d<=day){aplicar(ev[i],day);i++}
+   const venc=limites.filter(f=>f<day).length*cuota,base=Math.max(0,venc-(ordP+capP));if(base>0.005)mora+=base*rate/100/per;day=addDays(day,1)}}
+ while(i<ev.length){aplicar(ev[i],ev[i].d);i++}
+ const cerr=l.closed&&dEnd>=l.closed,ordT=ord(fin);
+ const r={mora,ordT,cap,moraP,ordP,capP,favor,det,moraPend:cerr?0:Math.max(0,mora-moraP),ordPend:cerr?0:Math.max(0,ordT-ordP),capPend:cerr?0:Math.max(0,cap-capP)};
+ r.pend=dEnd<l.fecha?0:r.moraPend+r.ordPend+r.capPend;
+ if(_simC.size>400)_simC.clear();_simC.set(key,r);return r}
+const lentTotal=(l,d)=>{const s=lentSim(l,d);return s.cap+s.ordT+s.mora};
+const lentPend=(l,d)=>lentSim(l,d).pend;
+function lentEstado(l){const t=today(),p=lentPend(l,t);if(l.closed&&t>=l.closed)return l.motivo==='incobrable'?['No se cobró','amt-out']:['Perdonado',''];if(p<0.5)return ['Pagado','amt-in'];if(lentAtraso(l).dias>0)return ['Atrasado','amt-out'];return ['Al corriente','']}
+function lentAtraso(l){const t=today(),s=lentSim(l,t),cs=cuotas(l),gr=Math.max(0,+l.gracia||0),v=lentVence(l);if(!v||s.pend<0.5)return {dias:0,monto:0};
+ const lims=(cs.length?cs:[v]),cuota=(s.cap+lentInteres(l,v))/lims.length;let cubierto=s.ordP+s.capP,primera=null,monto=0;
+ lims.forEach((f,k)=>{const acum=(k+1)*cuota;if(f<t&&acum-cubierto>0.5){if(!primera)primera=f;monto=acum-cubierto}});
+ if(!primera)return {dias:0,monto:0};const dias=daysBetween(primera,t);return {dias,monto,enGracia:dias<=gr}}
+function lentIntTxt(l){if(l.interes==='fijo')return 'Fijo de '+fmt(l.fijo);if(l.interes==='porcentaje')return (+l.tasa||0)+'% '+(l.periodo==='anual'?'anual':'mensual');return 'Sin interés'}
+const moraTxt=l=>+l.tasaMora>0?(+l.tasaMora)+'% '+(l.periodoMora==='anual'?'anual':'mensual')+(+l.gracia>0?` · ${+l.gracia} días de gracia`:''):'';
 let lentFiltro='';
-function vPrest(){const t=today(),L=S.lent.map(l=>({l,p:lentPend(l,t),c:lentCobrado(l,t),i:lentInteres(l,t),e:lentEstado(l)}));
- const act=L.filter(x=>x.p>=0.5),te=act.reduce((s,x)=>s+x.p,0),prest=L.reduce((s,x)=>s+(+x.l.monto||0),0),cob=L.reduce((s,x)=>s+x.c,0),ints=L.filter(x=>x.l.interes!=='ninguno').reduce((s,x)=>s+x.i,0),venc=act.filter(x=>x.l.vence&&x.l.vence<t);
- const per={};act.forEach(x=>per[x.l.persona]=(per[x.l.persona]||0)+x.p);const pers=Object.entries(per).sort((a,b)=>b[1]-a[1]),pmax=Math.max(1,...pers.map(p=>p[1]));
- const vis=L.filter(x=>!lentFiltro||(lentFiltro==='pend'?x.p>=0.5:x.p<0.5)).sort((a,b)=>(b.p>=.5)-(a.p>=.5)||(a.l.vence||'9999')<(b.l.vence||'9999')?-1:1);
+function vPrest(){const t=today(),L=S.lent.map(l=>({l,s:lentSim(l,t),c:lentCobrado(l,t),e:lentEstado(l),a:lentAtraso(l)}));
+ const act=L.filter(x=>x.s.pend>=0.5),te=act.reduce((s,x)=>s+x.s.pend,0),prest=L.reduce((s,x)=>s+(+x.l.monto||0),0),cob=L.reduce((s,x)=>s+x.c,0),ints=L.reduce((s,x)=>s+x.s.ordT,0),mor=L.reduce((s,x)=>s+x.s.mora,0),des=L.reduce((s,x)=>s+lentDesc(x.l,t),0),atr=act.filter(x=>x.a.dias>0&&!x.a.enGracia);
+ const per={};act.forEach(x=>per[x.l.persona]=(per[x.l.persona]||0)+x.s.pend);const pers=Object.entries(per).sort((a,b)=>b[1]-a[1]),pmax=Math.max(1,...pers.map(p=>p[1]));
+ const vis=L.filter(x=>!lentFiltro||(lentFiltro==='pend'?x.s.pend>=0.5:lentFiltro==='atr'?x.a.dias>0:x.s.pend<0.5)).sort((a,b)=>(b.s.pend>=.5)-(a.s.pend>=.5)||b.a.dias-a.a.dias);
  $('#v-prestados').innerHTML=`<div class="row"><h1 class="h1s">${S.lent.length?(te>=0.5?`Te deben ${fmt(te)}`:'Nadie te debe dinero'):'Lleva el control del dinero que prestas'}</h1><button class="btn dk" data-act="add-lent">+ Nuevo préstamo</button></div>
- ${S.lent.length?`<div class="kpis"><div class="kpi"><small>Te deben ahora</small><b class="${te>=.5?'amt-in':''}">${fmt(te)}</b><em class="mut">${act.length} préstamo${act.length===1?'':'s'} pendiente${act.length===1?'':'s'}</em></div><div class="kpi"><small>Total que has prestado</small><b>${fmt(prest)}</b></div><div class="kpi"><small>Ya te pagaron</small><b>${fmt(cob)}</b></div><div class="kpi"><small>Intereses acordados</small><b>${fmt(ints)}</b></div><div class="kpi"><small>Vencidos</small><b class="${venc.length?'amt-out':''}">${venc.length}</b><em class="mut">${venc.length?fmt(venc.reduce((s,x)=>s+x.p,0)):''}</em></div></div>`
- :'<p class="mut" style="max-width:62ch">Registra a quién le prestas dinero —familia, amistades u otras personas—, si es con interés o sin interés, cuándo te lo van a pagar y cada pago que te hagan. Lo que te deben cuenta en tu patrimonio.</p>'}
+ ${S.lent.length?`<div class="kpis"><div class="kpi"><small>Te deben ahora</small><b class="${te>=.5?'amt-in':''}">${fmt(te)}</b><em class="mut">${act.length} pendiente${act.length===1?'':'s'}</em></div><div class="kpi"><small>Has prestado</small><b>${fmt(prest)}</b></div><div class="kpi"><small>Te han abonado</small><b>${fmt(cob)}</b></div><div class="kpi"><small>Interés ordinario</small><b>${fmt(ints)}</b></div>${mor>=0.01?`<div class="kpi"><small>Intereses moratorios</small><b class="amt-out">${fmt(mor)}</b></div>`:''}${des>=0.01?`<div class="kpi"><small>Descuentos dados</small><b>${fmt(des)}</b></div>`:''}<div class="kpi"><small>Atrasados</small><b class="${atr.length?'amt-out':''}">${atr.length}</b></div></div>`
+ :'<p class="mut" style="max-width:62ch">Registra a quién le prestas —familia, amistades u otras personas—, con o sin interés, en un solo pago o en parcialidades, con interés moratorio si se atrasa, descuentos y cada abono que te hagan. Lo que te deben cuenta en tu patrimonio.</p>'}
  ${pers.length?`<div class="cols"><div class="panel"><h2>¿Quién te debe?</h2>${pers.map(([n,v])=>`<div class="cat"><span>${esc(n)}</span><div class="bar"><i class="in" style="width:${v/pmax*100}%"></i></div><span class="num">${fmt(v)}</span></div>`).join('')}</div>
- ${venc.length?`<div class="panel" style="border:2px solid var(--pk)"><h2>Préstamos vencidos</h2>${venc.map(x=>`<div class="li"><span><b>${esc(x.l.persona)}</b> · venció el ${esc(dFmt(x.l.vence))}</span><span class="num amt-out">${fmt(x.p)}</span></div>`).join('')}</div>`:''}</div>`:''}
- ${S.lent.length?`<div class="filters"><select id="lent-f" aria-label="Mostrar"><option value="">Todos</option><option value="pend" ${lentFiltro==='pend'?'selected':''}>Pendientes</option><option value="pag" ${lentFiltro==='pag'?'selected':''}>Pagados o cerrados</option></select></div>`:''}
- <div class="cols" style="margin-top:0">${vis.map(({l,p,c,i,e})=>{const tot=lentTotal(l,t),pr=tot?Math.min(100,c/tot*100):0,left=l.vence?daysBetween(t,l.vence):null,cobros=S.tx.filter(x=>x.type==='cobro'&&x.lent===l.id).sort((a,b)=>a.date<b.date?1:-1),cerr=l.closed&&t>=l.closed;
-  return `<div class="panel"><div class="row"><div><span class="chip">${esc(REL[l.relacion]||'Otra persona')}</span> <span class="chip ${e[1]}">${e[0]}</span><h2 style="margin-top:6px">${esc(l.persona)}</h2>${l.nombre&&l.nombre!==l.persona?`<div class="mut small">${esc(l.nombre)}</div>`:''}</div><div><button class="lnk" data-act="edit-lent" data-id="${esc(l.id)}">Editar</button><button class="lnk del" data-act="del-lent" data-id="${esc(l.id)}">Borrar</button></div></div>
-  <p style="font:700 30px 'Space Grotesk',sans-serif;margin:10px 0 2px" class="num ${p>=.5?'':'mut'}">${fmt(p)}</p><p class="mut small" style="margin:0 0 8px">${p>=.5?'te falta cobrar':cerr?'préstamo cerrado':'¡ya te pagó todo!'}</p><div class="bar"><i class="in" style="width:${pr}%"></i></div>
-  <div class="li" style="margin-top:8px"><span>Le prestaste</span><span class="num">${fmt(l.monto)} <span class="mut small">· ${esc(dFmt(l.fecha))} ${esc(l.fecha.slice(0,4))}</span></span></div>
-  <div class="li"><span>Interés</span><span>${esc(lentIntTxt(l))}${l.interes!=='ninguno'?` · <span class="num">${fmt(i)}</span>`:''}</span></div>
-  <div class="li"><span>Total a cobrar</span><span class="num"><b>${fmt(tot)}</b></span></div>
-  <div class="li"><span>Te ha pagado</span><span class="num">${fmt(c)} <span class="mut small">(${pr.toFixed(0)}%)</span></span></div>
-  ${l.vence?`<div class="li"><span>Fecha de pago acordada</span><span>${esc(dFmt(l.vence))} ${esc(l.vence.slice(0,4))}${p>=.5&&!cerr?` · ${left>=0?'faltan '+left+' días':`<b class="amt-out">vencido hace ${-left} días</b>`}`:''}</span></div>`:''}
-  ${l.nota?`<p class="small mut" style="margin:8px 0 0">${esc(l.nota)}</p>`:''}
-  ${cobros.length?`<details style="margin-top:8px"><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center">Pagos recibidos (${cobros.length})</summary>${cobros.map(x=>`<div class="li small"><span>${esc(dFmt(x.date))} ${esc(x.date.slice(0,4))} · ${esc(accName(x.acc))}</span><span class="row" style="flex-wrap:nowrap"><span class="num amt-in">${fmt(x.amount)}</span><button class="lnk del" data-act="del-cobro" data-id="${esc(x.id)}">Quitar</button></span></div>`).join('')}</details>`:''}
-  <div class="row" style="margin-top:12px">${cerr?`<button class="btn" style="flex:1" data-act="reopen-lent" data-id="${esc(l.id)}">Reabrir préstamo</button>`:p>=.5?`<button class="btn" style="flex:1" data-act="close-lent" data-id="${esc(l.id)}">Perdonar o cerrar</button><button class="btn pk" style="flex:1" data-act="cobro-lent" data-id="${esc(l.id)}">Registrar pago</button>`:''}</div></div>`}).join('')}</div>`}
+ ${atr.length?`<div class="panel" style="border:2px solid var(--pk)"><h2>Atrasados</h2>${atr.map(x=>`<div class="li"><span><b>${esc(x.l.persona)}</b> · ${x.a.dias} día${x.a.dias===1?'':'s'} de atraso</span><span class="num amt-out">${fmt(x.a.monto)} vencido</span></div>`).join('')}</div>`:''}</div>`:''}
+ ${S.lent.length?`<div class="filters"><select id="lent-f" aria-label="Mostrar"><option value="">Todos</option><option value="pend" ${lentFiltro==='pend'?'selected':''}>Pendientes</option><option value="atr" ${lentFiltro==='atr'?'selected':''}>Atrasados</option><option value="pag" ${lentFiltro==='pag'?'selected':''}>Pagados o cerrados</option></select></div>`:''}
+ <div class="cols" style="margin-top:0">${vis.map(x=>tarjetaLent(x,t)).join('')}</div>`}
+function tarjetaLent({l,s,c,e,a},t){const tot=s.cap+s.ordT+s.mora,pagadoT=s.capP+s.ordP+s.moraP,pr=tot?Math.min(100,pagadoT/tot*100):0,cerr=l.closed&&t>=l.closed,cs=cuotas(l),v=lentVence(l);
+ const hist=[...S.tx.filter(x=>x.type==='cobro'&&x.lent===l.id).map(x=>({d:x.date,tipo:'pago',m:x.amount,id:x.id,txt:'Abono'+(x.note&&!/^Pago de /.test(x.note)?' · '+x.note:'')+' · '+accName(x.acc)})),...(l.descuentos||[]).map(x=>({d:x.fecha,tipo:'desc',m:+x.monto,id:x.id,txt:'Descuento · '+(x.motivo||'sin motivo')}))].sort((p,q)=>p.d<q.d?1:-1);
+ const des=r=>r?[r.mora>0.004?'moratorios '+fmt(r.mora):'',r.ord>0.004?'interés '+fmt(r.ord):'',r.cap>0.004?'capital '+fmt(r.cap):'',r.sobra>0.004?'de más '+fmt(r.sobra):''].filter(Boolean).join(' · '):'';
+ let planHtml='';if(cs.length){const cuota=(s.cap+lentInteres(l,v))/cs.length,cub=s.ordP+s.capP,gr=+l.gracia||0;
+  planHtml=`<details style="margin-top:8px" ${a.dias>0?'open':''}><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center">Plan de pagos: ${cs.length} pagos de ${fmt(cuota)} (${esc(FREQ[l.frecuencia]||'')})</summary><div class="scroll"><table><thead><tr><th>#</th><th>Fecha</th><th class="r">Cuota</th><th>Estado</th></tr></thead><tbody>${cs.map((f,k)=>{const acum=(k+1)*cuota,falta=Math.min(cuota,Math.max(0,acum-cub)),st=falta<0.5?'<span class="amt-in">Pagada</span>':f<t?`<span class="amt-out">Atrasada ${daysBetween(f,t)} días${daysBetween(f,t)<=gr?' (en gracia)':''}</span>${falta<cuota-0.5?' · falta '+fmt(falta):''}`:falta<cuota-0.5?'Abonada · falta '+fmt(falta):'Pendiente';return `<tr><td>${k+1}</td><td class="num">${esc(dFmt(f))} ${esc(f.slice(2,4))}</td><td class="r num">${fmt(cuota)}</td><td>${st}</td></tr>`}).join('')}</tbody></table></div></details>`}
+ return `<div class="panel"><div class="row"><div><span class="chip">${esc(REL[l.relacion]||'Otra persona')}</span> <span class="chip ${e[1]}">${e[0]}</span><h2 style="margin-top:6px">${esc(l.persona)}</h2>${l.nombre&&l.nombre!==l.persona?`<div class="mut small">${esc(l.nombre)}</div>`:''}</div><div><button class="lnk" data-act="edit-lent" data-id="${esc(l.id)}">Editar</button><button class="lnk del" data-act="del-lent" data-id="${esc(l.id)}">Borrar</button></div></div>
+ <p style="font:700 30px 'Space Grotesk',sans-serif;margin:10px 0 2px" class="num ${s.pend>=.5?'':'mut'}">${fmt(s.pend)}</p><p class="mut small" style="margin:0 0 8px">${s.pend>=.5?'te falta cobrar':cerr?'préstamo cerrado':'¡ya te pagó todo!'}${a.dias>0&&!cerr?` · <b class="amt-out">${a.enGracia?'en periodo de gracia':a.dias+' días de atraso'}</b>`:''}</p><div class="bar"><i class="in" style="width:${pr}%"></i></div>
+ <div class="li" style="margin-top:8px"><span>Le prestaste</span><span class="num">${fmt(l.monto)} <span class="mut small">· ${esc(dFmt(l.fecha))} ${esc(l.fecha.slice(0,4))}</span></span></div>
+ <div class="li"><span>Interés ordinario</span><span>${esc(lentIntTxt(l))}${l.interes!=='ninguno'?` · <span class="num">${fmt(s.ordT)}</span>`:''}</span></div>
+ ${+l.tasaMora>0?`<div class="li"><span>Interés moratorio</span><span>${esc(moraTxt(l))} · <span class="num ${s.mora>0.004?'amt-out':''}">${fmt(s.mora)}</span></span></div>`:''}
+ <div class="li"><span>Total a cobrar</span><span class="num"><b>${fmt(tot)}</b></span></div>
+ <div class="li"><span>Te ha abonado</span><span class="num">${fmt(c)} <span class="mut small">(${pr.toFixed(0)}%)</span></span></div>
+ ${lentDesc(l,t)>=0.01?`<div class="li"><span>Descuentos</span><span class="num">${fmt(lentDesc(l,t))}</span></div>`:''}
+ ${s.pend>=.5?`<div class="li"><span>Falta: capital / interés / moratorios</span><span class="num small">${fmt(s.capPend)} / ${fmt(s.ordPend)} / ${fmt(s.moraPend)}</span></div>`:''}
+ ${s.favor>0.5?`<div class="li"><span>Te pagó de más</span><span class="num amt-in">${fmt(s.favor)}</span></div>`:''}
+ ${!cs.length&&v?`<div class="li"><span>Fecha de pago acordada</span><span>${esc(dFmt(v))} ${esc(v.slice(0,4))}${s.pend>=.5&&!cerr?(v>=t?` · faltan ${daysBetween(t,v)} días`:''):''}</span></div>`:''}
+ ${l.nota?`<p class="small mut" style="margin:8px 0 0">${esc(l.nota)}</p>`:''}
+ ${planHtml}
+ ${hist.length?`<details style="margin-top:8px"><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center">Abonos y descuentos (${hist.length})</summary>${hist.map(h=>`<div class="li small" style="align-items:flex-start"><span>${esc(dFmt(h.d))} ${esc(h.d.slice(0,4))} · ${esc(h.txt)}<br><span class="mut">${esc(des(s.det[h.id]))}</span></span><span class="row" style="flex-wrap:nowrap"><span class="num ${h.tipo==='pago'?'amt-in':''}">${fmt(h.m)}</span><button class="lnk del" data-act="${h.tipo==='pago'?'del-cobro':'del-desc'}" data-id="${esc(h.id)}" data-l="${esc(l.id)}">Quitar</button></span></div>`).join('')}</details>`:''}
+ <div class="row" style="margin-top:12px">${cerr?`<button class="btn" style="flex:1" data-act="reopen-lent" data-id="${esc(l.id)}">Reabrir préstamo</button>`:s.pend>=.5?`<button class="btn pk" style="flex:1 1 100%" data-act="cobro-lent" data-id="${esc(l.id)}">Registrar abono</button><button class="btn" style="flex:1" data-act="desc-lent" data-id="${esc(l.id)}">Hacer descuento</button><button class="btn" style="flex:1" data-act="close-lent" data-id="${esc(l.id)}">Perdonar o cerrar</button>`:''}</div></div>`}
 function lentForm(l){const nuevo=!l;const F=[{k:'persona',l:'¿A quién le prestaste?',r:1},{k:'relacion',l:'¿Quién es?',t:'select',o:Object.entries(REL)},{k:'fecha',l:'Fecha del préstamo',t:'date',r:1},{k:'monto',l:'Monto prestado ($)',t:'number',r:1},
- {k:'interes',l:'¿Con interés?',t:'select',o:Object.entries(INT_T)},{k:'tasa',l:'Tasa de interés (%)',t:'number'},{k:'periodo',l:'La tasa es',t:'select',o:[['mensual','Mensual (por cada mes)'],['anual','Anual (por año)']]},{k:'fijo',l:'Interés fijo ($): cuánto te va a dar de más',t:'number'},
- {k:'vence',l:'¿Cuándo te va a pagar? (opcional)',t:'date'},{k:'nota',l:'Nota (opcional)'}];
+ {k:'interes',l:'Interés ordinario',t:'select',o:Object.entries(INT_T)},{k:'tasa',l:'Tasa de interés ordinario (%)',t:'number'},{k:'periodo',l:'La tasa es',t:'select',o:[['mensual','Mensual (por cada mes)'],['anual','Anual (por año)']]},{k:'fijo',l:'Interés fijo ($): cuánto te va a dar de más',t:'number'},
+ {k:'forma',l:'¿Cómo te va a pagar?',t:'select',o:[['unico','En un solo pago'],['parcialidades','En parcialidades (abonos fijos)']]},{k:'vence',l:'Fecha de pago acordada (opcional)',t:'date'},
+ {k:'numPagos',l:'Número de pagos',t:'number'},{k:'frecuencia',l:'¿Cada cuándo?',t:'select',o:Object.entries(FREQ)},{k:'primerPago',l:'Fecha del primer pago',t:'date'},
+ {k:'tasaMora',l:'Interés moratorio si se atrasa (%) — opcional',t:'number'},{k:'periodoMora',l:'El moratorio es',t:'select',o:[['mensual','Mensual'],['anual','Anual']]},{k:'gracia',l:'Días de gracia antes de cobrar moratorios',t:'number'},
+ {k:'nota',l:'Nota (opcional)'}];
  if(nuevo)F.splice(4,0,{k:'acc',l:'¿De qué cuenta salió el dinero?',t:'select',o:[['','No descontar de ninguna cuenta'],...accOpts()]});
- openForm(nuevo?'Nuevo préstamo':'Editar préstamo',F,l||{relacion:'amigo',fecha:today(),interes:'ninguno',periodo:'mensual'},o=>{
-  if(o.interes==='porcentaje'&&!(+o.tasa>0)){$('#ferr').textContent='Escribe la tasa de interés.';return false}
-  if(o.interes==='fijo'&&!(+o.fijo>0)){$('#ferr').textContent='Escribe cuánto es el interés fijo.';return false}
-  if(o.vence&&o.vence<o.fecha){$('#ferr').textContent='La fecha de pago no puede ser antes del préstamo.';return false}
-  if(o.interes!=='porcentaje'){o.tasa='';}if(o.interes!=='fijo')o.fijo='';
+ openForm(nuevo?'Nuevo préstamo':'Editar préstamo',F,l?{forma:'unico',periodoMora:'mensual',frecuencia:'mensual',...l}:{relacion:'amigo',fecha:today(),interes:'ninguno',periodo:'mensual',forma:'unico',frecuencia:'mensual',periodoMora:'mensual',gracia:''},o=>{
+  const err=m=>{$('#ferr').textContent=m;return false};
+  if(o.interes==='porcentaje'&&!(+o.tasa>0))return err('Escribe la tasa de interés ordinario.');
+  if(o.interes==='fijo'&&!(+o.fijo>0))return err('Escribe cuánto es el interés fijo.');
+  if(o.forma==='parcialidades'){if(!(+o.numPagos>=1&&+o.numPagos<=360))return err('Escribe el número de pagos (de 1 a 360).');if(!o.primerPago)return err('Escribe la fecha del primer pago.');if(o.primerPago<o.fecha)return err('El primer pago no puede ser antes del préstamo.');o.numPagos=Math.round(+o.numPagos);o.vence=lentVence(o)}
+  else{o.numPagos='';o.primerPago='';if(o.vence&&o.vence<o.fecha)return err('La fecha de pago no puede ser antes del préstamo.')}
+  if(+o.tasaMora>0&&!o.vence&&o.forma!=='parcialidades')return err('Para cobrar moratorios pon la fecha de pago acordada o un plan de pagos.');
+  if(o.interes!=='porcentaje')o.tasa='';if(o.interes!=='fijo')o.fijo='';if(!(+o.tasaMora>0)){o.tasaMora='';o.gracia=''}
   const u=snap();
   if(nuevo){const id=uid(),acc=o.acc;delete o.acc;let nom=o.persona,k=2;while(S.lent.some(x=>lentName(x).toLowerCase()===nom.toLowerCase()))nom=o.persona+' ('+(k++)+')';
-   S.lent.push({id,nombre:nom,...o});if(acc)S.tx.push({id:uid(),type:'prestamo',date:o.fecha,amount:o.monto,acc,lent:id,cat:'',note:'Préstamo a '+o.persona})}
+   S.lent.push({id,nombre:nom,descuentos:[],...o});if(acc)S.tx.push({id:uid(),type:'prestamo',date:o.fecha,amount:o.monto,acc,lent:id,cat:'',note:'Préstamo a '+o.persona})}
   else{if(l.persona!==o.persona&&lentName(l)===l.persona){let nom=o.persona,k=2;while(S.lent.some(x=>x!==l&&lentName(x).toLowerCase()===nom.toLowerCase()))nom=o.persona+' ('+(k++)+')';l.nombre=nom}Object.assign(l,o)}
   commit(nuevo?'Préstamo registrado':'Préstamo actualizado',u)});
- const sync=()=>{const v=$('#f_interes')?.value;const sh=(id,on)=>{const e=$('#'+id);if(e)e.closest('.f').hidden=!on};sh('f_tasa',v==='porcentaje');sh('f_periodo',v==='porcentaje');sh('f_fijo',v==='fijo')};
- $('#f_interes').addEventListener('change',sync);sync()}
-function cobroForm(l){if(!S.accounts.length){toast('Primero agrega una cuenta');return}
- openForm('Pago de '+l.persona,[{k:'amount',l:'¿Cuánto te pagó? ($)',t:'number',r:1},{k:'acc',l:'¿A qué cuenta entró?',t:'select',o:accOpts()},{k:'date',l:'Fecha',t:'date',r:1},{k:'note',l:'Nota (opcional)'}],{amount:Math.round(lentPend(l)*100)/100,date:today()},o=>{const u=snap();
-  S.tx.push({id:uid(),type:'cobro',date:o.date,amount:o.amount,acc:o.acc,lent:l.id,cat:'',note:o.note||('Pago de '+l.persona)});commit(lentPend(l)<0.5?'¡'+l.persona+' terminó de pagarte!':'Pago registrado',u)})}
+ const sync=()=>{const iv=$('#f_interes')?.value,fo=$('#f_forma')?.value,mo=+($('#f_tasaMora')?.value||0)>0;const sh=(id,on)=>{const e=$('#'+id);if(e)e.closest('.f').hidden=!on};
+  sh('f_tasa',iv==='porcentaje');sh('f_periodo',iv==='porcentaje');sh('f_fijo',iv==='fijo');sh('f_vence',fo!=='parcialidades');['f_numPagos','f_frecuencia','f_primerPago'].forEach(x=>sh(x,fo==='parcialidades'));sh('f_periodoMora',mo);sh('f_gracia',mo)};
+ ['f_interes','f_forma'].forEach(x=>$('#'+x).addEventListener('change',sync));$('#f_tasaMora').addEventListener('input',sync);sync()}
+function cobroForm(l){if(!S.accounts.length){toast('Primero agrega una cuenta');return}const a=lentAtraso(l),sug=a.dias>0?Math.min(lentPend(l),a.monto+lentSim(l).moraPend):lentPend(l);
+ openForm('Abono de '+l.persona,[{k:'amount',l:'¿Cuánto te abonó? ($)',t:'number',r:1},{k:'acc',l:'¿A qué cuenta entró?',t:'select',o:accOpts()},{k:'date',l:'Fecha',t:'date',r:1},{k:'note',l:'Nota (opcional)'}],{amount:Math.round(sug*100)/100,date:today()},o=>{const u=snap();
+  S.tx.push({id:uid(),type:'cobro',date:o.date,amount:o.amount,acc:o.acc,lent:l.id,cat:'',note:o.note||('Pago de '+l.persona)});commit(lentPend(l)<0.5?'¡'+l.persona+' terminó de pagarte!':'Abono registrado',u)});
+ const p=document.createElement('p');p.className='small mut';p.style.margin='10px 0 0';p.textContent='El abono se aplica primero a intereses moratorios, después al interés ordinario y al final al capital. Pendiente hoy: '+fmt(lentPend(l))+'.';$('#frm h2').after(p)}
+function descForm(l){const s=lentSim(l);openForm('Descuento a '+l.persona,[{k:'monto',l:'Monto del descuento ($)',t:'number',r:1},{k:'aplica',l:'¿A qué se lo descuentas?',t:'select',o:Object.entries(APLICA).filter(([k])=>k!=='mora'||+l.tasaMora>0)},{k:'motivo',l:'Motivo (ej. pagó puntual, situación difícil, acuerdo)',r:1},{k:'fecha',l:'Fecha',t:'date',r:1}],{aplica:s.moraPend>0.5?'mora':l.interes!=='ninguno'?'ord':'cap',fecha:today()},o=>{
+  const max=o.aplica==='mora'?s.moraPend:o.aplica==='ord'?s.ordPend:s.capPend;if(o.monto>max+0.01){$('#ferr').textContent='Ese descuento es mayor a lo pendiente de '+APLICA[o.aplica].toLowerCase()+' ('+fmt(max)+').';return false}
+  const u=snap();l.descuentos=l.descuentos||[];l.descuentos.push({id:uid(),...o});commit('Descuento registrado',u)});
+ const p=document.createElement('p');p.className='small mut';p.style.margin='10px 0 0';p.textContent=`Pendiente — capital ${fmt(s.capPend)}, interés ${fmt(s.ordPend)}${+l.tasaMora>0?', moratorios '+fmt(s.moraPend):''}. Un descuento no mueve dinero de tus cuentas.`;$('#frm h2').after(p)}
 function closeForm2(l){openForm('Cerrar el préstamo de '+l.persona,[{k:'motivo',l:'¿Qué pasó?',t:'select',o:[['perdonado','Se lo perdoné'],['incobrable','Ya no me lo va a pagar']]},{k:'fecha',l:'Fecha',t:'date',r:1}],{motivo:'perdonado',fecha:today()},o=>{const u=snap();l.closed=o.fecha;l.motivo=o.motivo;commit('Préstamo cerrado',u)})}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||!S)return;const id=b.dataset.id,l=S.lent&&S.lent.find(x=>x.id===id);
- switch(b.dataset.act){case 'add-lent':lentForm();break;case 'edit-lent':l&&lentForm(l);break;case 'cobro-lent':l&&cobroForm(l);break;case 'close-lent':l&&closeForm2(l);break;
+ switch(b.dataset.act){case 'add-lent':lentForm();break;case 'edit-lent':l&&lentForm(l);break;case 'cobro-lent':l&&cobroForm(l);break;case 'desc-lent':l&&descForm(l);break;case 'close-lent':l&&closeForm2(l);break;
  case 'reopen-lent':if(l){const u=snap();delete l.closed;delete l.motivo;commit('Préstamo reabierto',u)}break;
  case 'del-lent':{const u=snap();S.lent=S.lent.filter(x=>x.id!==id);S.tx=S.tx.filter(t=>t.lent!==id);commit('Préstamo borrado',u);break}
- case 'del-cobro':{const u=snap();S.tx=S.tx.filter(t=>t.id!==id);commit('Pago quitado',u);break}}});
+ case 'del-cobro':{const u=snap();S.tx=S.tx.filter(t=>t.id!==id);commit('Abono quitado',u);break}
+ case 'del-desc':{const L2=S.lent.find(x=>x.id===b.dataset.l);if(L2){const u=snap();L2.descuentos=(L2.descuentos||[]).filter(x=>x.id!==id);commit('Descuento quitado',u)}break}}});
 document.addEventListener('change',e=>{if(e.target.id==='lent-f'){lentFiltro=e.target.value;vPrest()}});
+
+function lentProximo(l){const s=lentSim(l),t=today();if(s.pend<0.5)return null;const cs=cuotas(l),v=lentVence(l);if(!v)return null;
+ if(!cs.length)return {d:v,a:s.pend};const cuota=(s.cap+lentInteres(l,v))/cs.length,cub=s.ordP+s.capP;
+ for(let k=0;k<cs.length;k++){const falta=Math.min(cuota,Math.max(0,(k+1)*cuota-cub));if(falta>=0.5)return {d:cs[k],a:falta+(cs[k]<t?s.moraPend:0)}}return {d:v,a:s.pend}}
 
 /* ---------- importar movimientos del banco ---------- */
 const REGLAS=[

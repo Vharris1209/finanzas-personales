@@ -45,6 +45,29 @@ function lista(ws, col, desde, hasta, valores) {
   for (let i = desde; i <= hasta; i++) ws.getCell(col + i).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + valores.join(',') + '"'], showErrorMessage: true, errorTitle: 'Valor no válido', error: 'Elige un valor de la lista: ' + valores.join(', ') };
 }
 
+/* moratorios: misma regla que el sitio (corren día a día sobre lo vencido y no pagado) */
+const dF = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const fD = x => x.getUTCFullYear() + '-' + String(x.getUTCMonth() + 1).padStart(2, '0') + '-' + String(x.getUTCDate()).padStart(2, '0');
+const masDias = (s, n) => { const x = dF(s); x.setUTCDate(x.getUTCDate() + n); return fD(x); };
+const masMeses = (s, n) => { const [y, m, d] = s.split('-').map(Number), x = new Date(Date.UTC(y, m - 1 + n, 1)), u = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate(); x.setUTCDate(Math.min(d, u)); return fD(x); };
+const entre = (a, b) => Math.round((dF(b) - dF(a)) / 864e5);
+function cuotasL(l) { if (l.forma !== 'parcialidades' || !(+l.numPagos > 0) || !l.primerPago) return []; const o = []; for (let k = 0; k < Math.min(360, Math.round(+l.numPagos)); k++) o.push(l.frecuencia === 'semanal' ? masDias(l.primerPago, 7 * k) : l.frecuencia === 'quincenal' ? masDias(l.primerPago, 15 * k) : masMeses(l.primerPago, k)); return o; }
+function ordL(l, d) { if (d < l.fecha) return 0; if (l.interes === 'fijo') return +l.fijo || 0; if (l.interes !== 'porcentaje') return 0; const cs = cuotasL(l), v = cs.length ? cs[cs.length - 1] : l.vence, fin = v ? v : (l.closed && l.closed < d ? l.closed : d), n = Math.max(0, entre(l.fecha, fin)); return (+l.monto || 0) * (+l.tasa || 0) / 100 * (l.periodo === 'anual' ? n / 365 : n / 30.4375); }
+function moraL(l, tx, hoy) {
+  const rate = +l.tasaMora || 0, cs = cuotasL(l), v = cs.length ? cs[cs.length - 1] : (l.vence || ''); if (!(rate > 0) || !v) return 0;
+  const fin = l.closed && l.closed < hoy ? l.closed : hoy, cap = +l.monto || 0, per = l.periodoMora === 'anual' ? 365 : 30.4375, gr = Math.max(0, +l.gracia || 0);
+  const ev = [...tx.filter(t => t.type === 'cobro' && t.lent === l.id && t.date <= fin).map(t => ({ d: t.date, tipo: 'pago', m: +t.amount })), ...(l.descuentos || []).filter(x => x.fecha <= fin).map(x => ({ d: x.fecha, tipo: 'desc', m: +x.monto, a: x.aplica }))].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.tipo === 'desc' ? -1 : 1);
+  let mora = 0, moraP = 0, ordP = 0, capP = 0, i = 0;
+  const ap = (e, day) => { let m = e.m; const tk = max => { const x = Math.max(0, Math.min(m, max)); m -= x; return x; };
+    if (e.tipo === 'desc' && e.a) { if (e.a === 'mora') moraP += tk(mora - moraP); else if (e.a === 'ord') ordP += tk(ordL(l, day) - ordP); else capP += tk(cap - capP); }
+    else { moraP += tk(mora - moraP); ordP += tk(ordL(l, day) - ordP); capP += tk(cap - capP); } };
+  const lim = (cs.length ? cs : [v]).map(f => masDias(f, gr)), cuota = (cap + ordL(l, v || fin)) / lim.length;
+  let day = masDias(lim[0], 1); while (i < ev.length && ev[i].d < day) { ap(ev[i], ev[i].d); i++; }
+  let g = 0; while (day <= fin && g++ < 20000) { while (i < ev.length && ev[i].d <= day) { ap(ev[i], day); i++; } const base = Math.max(0, lim.filter(f => f < day).length * cuota - (ordP + capP)); if (base > 0.005) mora += base * rate / 100 / per; day = masDias(day, 1); }
+  return Math.round(mora * 100) / 100;
+}
+const hoyMX = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+
 async function generar(personas) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Finanzas personales'; wb.created = new Date();
@@ -113,7 +136,14 @@ async function generar(personas) {
     { h: 'Interés fijo', k: 'fijo', w: 12, f: MONEDA }, { h: 'Fecha de pago acordada', k: 'vence', w: 12, f: FECHA, nota: 'Si la pones, el interés en porcentaje se calcula hasta esta fecha.' },
     { h: 'Cerrado el', k: 'cl', w: 12, f: FECHA, nota: 'Fecha en que lo perdonaste o diste por perdido. Vacío si sigue activo.' }, { h: 'Nota', k: 'nota', w: 22 },
     { h: 'Interés', k: 'int', w: 12, f: MONEDA, calc: 1 }, { h: 'Total a cobrar', k: 'tot', w: 14, f: MONEDA, calc: 1 }, { h: 'Te ha pagado', k: 'cob', w: 13, f: MONEDA, calc: 1 },
-    { h: 'Pendiente', k: 'pend', w: 13, f: MONEDA, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
+    { h: 'Pendiente', k: 'pend', w: 13, f: MONEDA, calc: 1 }, { h: 'ID (no tocar)', k: 'id', w: 12 },
+    { h: 'Forma de pago', k: 'forma', w: 12, nota: 'unico o parcialidades' }, { h: 'Número de pagos', k: 'np', w: 9 }, { h: 'Frecuencia', k: 'freq', w: 11, nota: 'semanal, quincenal o mensual' }, { h: 'Primer pago', k: 'pp', w: 12, f: FECHA },
+    { h: 'Tasa moratoria %', k: 'tm', w: 10, f: '0.00', nota: 'Interés si se atrasa (opcional). Necesita fecha de pago o plan de pagos.' }, { h: 'Periodo moratorio', k: 'pm', w: 10, nota: 'mensual o anual' }, { h: 'Días de gracia', k: 'gr', w: 9 },
+    { h: 'Moratorios', k: 'mor', w: 12, f: MONEDA, calc: 1, nota: 'Calculado por el sitio al descargar este Excel (corre día a día sobre lo vencido).' }, { h: 'Descuentos', k: 'desc', w: 12, f: MONEDA, calc: 1 }
+  ], { tab: 'FFFFD23F' });
+  const DS = hoja(wb, 'Descuentos', [
+    { h: 'Usuario', k: 'u', w: 14 }, { h: 'Préstamo', k: 'n', w: 20 }, { h: 'Fecha', k: 'f', w: 12, f: FECHA }, { h: 'Monto', k: 'm', w: 12, f: MONEDA },
+    { h: 'Aplicado a', k: 'a', w: 14, nota: 'moratorios, interes o capital' }, { h: 'Motivo', k: 'mot', w: 30 }, { h: 'ID (no tocar)', k: 'id', w: 12 }
   ], { tab: 'FFFFD23F' });
   const G = hoja(wb, 'Metas', [
     { h: 'Usuario', k: 'u', w: 14 }, { h: 'Meta', k: 'n', w: 24 }, { h: 'Objetivo', k: 'obj', w: 14, f: MONEDA }, { h: 'Ahorrado', k: 'ah', w: 14, f: MONEDA }, { h: 'Fecha objetivo', k: 'fecha', w: 12, f: FECHA },
@@ -162,13 +192,17 @@ async function generar(personas) {
     for (const l of f.lent || []) fila(PR, {
       u, n: l.nombre || l.persona, per: l.persona, rel: l.relacion || 'otro', f: aFecha(l.fecha), m: +l.monto || 0, ti: l.interes || 'ninguno',
       tasa: l.interes === 'porcentaje' ? +l.tasa || 0 : null, per2: l.interes === 'porcentaje' ? (l.periodo || 'mensual') : null, fijo: l.interes === 'fijo' ? +l.fijo || 0 : null,
-      vence: aFecha(l.vence), cl: aFecha(l.closed), nota: [l.motivo === 'incobrable' ? '[no se cobró]' : '', l.nota || ''].filter(Boolean).join(' '), id: l.id
+      vence: aFecha(l.vence), cl: aFecha(l.closed), nota: [l.motivo === 'incobrable' ? '[no se cobró]' : '', l.nota || ''].filter(Boolean).join(' '), id: l.id,
+      forma: l.forma === 'parcialidades' ? 'parcialidades' : 'unico', np: l.forma === 'parcialidades' ? +l.numPagos || null : null, freq: l.forma === 'parcialidades' ? (l.frecuencia || 'mensual') : null, pp: l.forma === 'parcialidades' ? aFecha(l.primerPago) : null,
+      tm: +l.tasaMora > 0 ? +l.tasaMora : null, pm: +l.tasaMora > 0 ? (l.periodoMora || 'mensual') : null, gr: +l.tasaMora > 0 ? (+l.gracia || 0) : null, mor: moraL(l, txs, hoyMX())
     }, {
+      desc: n => `SUMIFS(Descuentos!$D:$D,Descuentos!$A:$A,$A${n},Descuentos!$B:$B,$B${n})`,
       int: n => `IF(G${n}="porcentaje",F${n}*H${n}/100*MAX(0,IF(K${n}<>"",K${n},IF(AND(L${n}<>"",L${n}<TODAY()),L${n},TODAY()))-E${n})/IF(I${n}="anual",365,30.4375),IF(G${n}="fijo",J${n},0))`,
-      tot: n => `F${n}+N${n}`,
+      tot: n => `F${n}+N${n}+Z${n}`,
       cob: n => `SUMIFS(Movimientos!$F:$F,Movimientos!$A:$A,$A${n},Movimientos!$L:$L,$B${n},Movimientos!$C:$C,"cobro")`,
-      pend: n => `IF(AND(L${n}<>"",L${n}<=TODAY()),0,MAX(0,O${n}-P${n}))`
+      pend: n => `IF(AND(L${n}<>"",L${n}<=TODAY()),0,MAX(0,O${n}-P${n}-AA${n}))`
     });
+    for (const l of f.lent || []) for (const x of l.descuentos || []) fila(DS, { u, n: l.nombre || l.persona, f: aFecha(x.fecha), m: +x.monto || 0, a: x.aplica === 'mora' ? 'moratorios' : x.aplica === 'ord' ? 'interes' : 'capital', mot: x.motivo || '', id: x.id });
     for (const g of f.goals || []) fila(G, { u, n: g.name, obj: +g.target || 0, ah: +g.saved || 0, fecha: aFecha(g.date), id: g.id }, {
       av: n => `IF(C${n}>0,D${n}/C${n},"")`, falta: n => `MAX(0,C${n}-D${n})`,
       mens: n => `IF(AND(E${n}<>"",G${n}>0),G${n}/MAX(1,IFERROR(DATEDIF(TODAY(),E${n},"m"),1)),"")`
@@ -179,11 +213,11 @@ async function generar(personas) {
     });
   }
   lista(M, 'C', 2, M.rowCount + EXTRA, TIPOS_MOV);
-  lista(PR, 'D', 2, PR.rowCount + 50, RELS); lista(PR, 'G', 2, PR.rowCount + 50, INTS); lista(PR, 'I', 2, PR.rowCount + 50, ['mensual', 'anual']);
+  lista(PR, 'D', 2, PR.rowCount + 50, RELS); lista(PR, 'G', 2, PR.rowCount + 50, INTS); lista(PR, 'I', 2, PR.rowCount + 50, ['mensual', 'anual']); lista(PR, 'S', 2, PR.rowCount + 50, ['unico', 'parcialidades']); lista(PR, 'U', 2, PR.rowCount + 50, ['semanal', 'quincenal', 'mensual']); lista(PR, 'X', 2, PR.rowCount + 50, ['mensual', 'anual']); lista(DS, 'E', 2, DS.rowCount + 50, ['moratorios', 'interes', 'capital']);
   lista(C, 'C', 2, C.rowCount + 50, TIPOS_CTA);
   lista(R, 'C', 2, R.rowCount + 50, TIPOS_CRED);
   lista(I, 'C', 2, I.rowCount + 50, TIPOS_INV);
-  for (const ws of [M, C, R, I, G, PR]) { const k = ws.getRow(1).values.findIndex(v => String(v || '').startsWith('ID')); if (k > 0) ws.getColumn(k).font = { color: { argb: 'FF9CB5BF' } }; }
+  for (const ws of [M, C, R, I, G, PR, DS]) { const k = ws.getRow(1).values.findIndex(v => String(v || '').startsWith('ID')); if (k > 0) ws.getColumn(k).font = { color: { argb: 'FF9CB5BF' } }; }
 
   /* ---------- Instrucciones ---------- */
   const H = wb.addWorksheet('Instrucciones', { properties: { tabColor: { argb: 'FFFFD23F' } } });
@@ -199,7 +233,8 @@ async function generar(personas) {
     ['• Si cambias el nombre de una cuenta, crédito o inversión, cámbialo igual en la hoja Movimientos.'],
     ['• Si borras una fila, ese registro se borra del sitio al subir el archivo. No borres la columna Usuario ni las columnas ID.'],
     ['• Tipos de movimiento: ingreso, gasto, transferencia (usa Cuenta destino), pago (usa Crédito), inversion y retiro (usan Inversión), prestamo y cobro (usan Préstamo).'],
-    ['• Préstamos a otros: tipo de interés ninguno, porcentaje (con Tasa % y Periodo mensual o anual) o fijo (con Interés fijo).'],
+    ['• Préstamos a otros: tipo de interés ninguno, porcentaje (con Tasa % y Periodo mensual o anual) o fijo (con Interés fijo). Forma de pago unico o parcialidades (con número de pagos, frecuencia y primer pago).'],
+    ['• Los moratorios los calcula el sitio al descargar el Excel. Los descuentos van en la hoja Descuentos (aplicados a moratorios, interes o capital).'],
     ['• Tipos de cuenta: efectivo, debito, ahorro, inversion.   Créditos: tarjeta o prestamo.   Inversiones: cetes, pagare, fondo, acciones, cripto, afore, otro.']
   ].forEach(([t, b], i) => { const c = H.getCell('A' + (i + 1)); c.value = t; c.font = b ? { bold: true, size: 16, color: { argb: TINTA } } : { size: 11 }; c.alignment = { wrapText: true }; });
   wb.worksheets.forEach((w, i) => { w.orderNo = i; });
@@ -289,7 +324,15 @@ async function leer(buffer, actuales) {
     if (ti === 'porcentaje') { l.tasa = monto('Prestamos', i, v(8), 'la tasa'); if (!(l.tasa > 0)) err('Prestamos', i, 'falta la tasa %.'); }
     if (ti === 'fijo') { l.fijo = monto('Prestamos', i, v(10), 'el interés fijo'); if (!(l.fijo > 0)) err('Prestamos', i, 'falta el interés fijo.'); }
     const cl = fecha(v(12)); if (cl) { l.closed = cl; l.motivo = txt(v(13)).includes('[no se cobró]') ? 'incobrable' : 'perdonado'; }
+    if (sinAcento(v(19)) === 'parcialidades') { l.forma = 'parcialidades'; l.numPagos = Math.round(monto('Prestamos', i, v(20), 'el número de pagos', 1)); l.frecuencia = ['semanal', 'quincenal'].includes(sinAcento(v(21))) ? sinAcento(v(21)) : 'mensual'; l.primerPago = fecha(v(22)) || ''; if (!l.primerPago) err('Prestamos', i, 'falta la fecha del primer pago.'); else l.vence = cuotasL(l).slice(-1)[0]; }
+    else { l.forma = 'unico'; l.numPagos = ''; l.primerPago = ''; l.frecuencia = 'mensual'; }
+    const tm = monto('Prestamos', i, v(23), 'la tasa moratoria'); l.tasaMora = tm > 0 ? tm : ''; l.periodoMora = sinAcento(v(24)) === 'anual' ? 'anual' : 'mensual'; l.gracia = tm > 0 ? (monto('Prestamos', i, v(25), 'los días de gracia') || '') : '';
+    if (tm > 0 && !l.vence) err('Prestamos', i, 'para cobrar moratorios hace falta la fecha de pago o el plan de pagos.');
+    const prev = ((existentes.get(txt(v(1)).toLowerCase()) || {}).finanzas || {}).lent || []; l.descuentos = sh('Descuentos') ? [] : (((prev.find(x => x.id === l.id) || {}).descuentos) || []);
     o.finanzas.lent.push(l); });
+  if (sh('Descuentos')) filas('Descuentos', (v, i) => { const o = de('Descuentos', i, v); if (!o) return; const l = o.finanzas.lent.find(x => sinAcento(x.nombre) === sinAcento(v(2))); if (!l) return err('Descuentos', i, `el préstamo "${txt(v(2))}" no existe en la hoja Prestamos.`);
+    const f = fecha(v(3)); if (!f) return err('Descuentos', i, 'fecha no válida.'); const m = monto('Descuentos', i, v(4), 'el monto', 1); if (!(m > 0)) return;
+    const a = sinAcento(v(5)); l.descuentos.push({ id: txt(v(7)) || uid(), fecha: f, monto: m, aplica: a.startsWith('mora') ? 'mora' : a.startsWith('cap') ? 'cap' : 'ord', motivo: txt(v(6)) }); });
   filas('Metas', (v, i) => { const o = de('Metas', i, v); if (!o) return; const name = txt(v(2)); if (!name) return err('Metas', i, 'falta el nombre.');
     o.finanzas.goals.push({ id: txt(v(9)) || uid(), name, target: monto('Metas', i, v(3), 'el objetivo', 1), saved: monto('Metas', i, v(4), 'lo ahorrado') || 0, date: fecha(v(5)) || '' }); });
   filas('Presupuestos', (v, i) => { const o = de('Presupuestos', i, v); if (!o) return; const cat = txt(v(2)); if (!cat) return; const l = monto('Presupuestos', i, v(3), 'el límite'); if (l > 0) o.finanzas.budgets[cat] = l; });
